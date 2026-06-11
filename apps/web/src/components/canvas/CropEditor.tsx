@@ -2,62 +2,119 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { usePassport } from '../../contexts/PassportContext'
 
 interface CropEditorProps {
-  photoId: string | null
+  photoId?: string | null
+  dataUrl?: string | null
   isOpen: boolean
   onClose: () => void
+  onApply?: (croppedDataUrl: string) => void
 }
 
-export function CropEditor({ photoId, isOpen, onClose }: CropEditorProps) {
+const CANVAS_W = 400
+const CANVAS_H = 500
+const INITIAL_CROP_W = 200
+const INITIAL_CROP_H = 250
+
+export function CropEditor({ photoId, dataUrl: propDataUrl, isOpen, onClose, onApply }: CropEditorProps) {
   const { photos } = usePassport()
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)
-  const [crop, setCrop] = useState({ x: 0, y: 0, w: 200, h: 250 })
+  const [crop, setCrop] = useState({ x: 0, y: 0, w: INITIAL_CROP_W, h: INITIAL_CROP_H })
   const dragStart = useRef({ x: 0, y: 0 })
 
-  const photo = photoId ? photos.find(p => p.id === photoId) : null
+  const existingPhoto = photoId ? photos.find(p => p.id === photoId) : null
+  const src = propDataUrl ?? existingPhoto?.dataUrl ?? null
 
   useEffect(() => {
-    if (!isOpen || !photo || !canvasRef.current) return
+    if (!isOpen || !src || !canvasRef.current) return
     const canvas = canvasRef.current
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
     const img = new Image()
+    imageRef.current = img
     img.onload = () => {
-      canvas.width = 400
-      canvas.height = 500
-      ctx.drawImage(img, 0, 0, 400, 500)
-      drawCropOverlay(ctx)
+      canvas.width = CANVAS_W
+      canvas.height = CANVAS_H
+      ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H)
+      setCrop({
+        x: Math.round((CANVAS_W - INITIAL_CROP_W) / 2),
+        y: Math.round((CANVAS_H - INITIAL_CROP_H) / 2),
+        w: INITIAL_CROP_W,
+        h: INITIAL_CROP_H,
+      })
+      drawCropOverlay(ctx, canvas.width, canvas.height)
     }
-    img.src = photo.dataUrl
-  }, [isOpen, photo])
+    img.src = src
+  }, [isOpen, src])
 
-  const drawCropOverlay = (ctx: CanvasRenderingContext2D) => {
+  const drawCropOverlay = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    if (!crop) return
     ctx.fillStyle = 'rgba(0,0,0,0.4)'
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.fillRect(0, 0, w, h)
     ctx.clearRect(crop.x, crop.y, crop.w, crop.h)
     ctx.strokeStyle = '#3b82f6'
     ctx.lineWidth = 2
     ctx.strokeRect(crop.x, crop.y, crop.w, crop.h)
-  }
+  }, [crop])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !crop) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const img = imageRef.current
+    if (!img) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    drawCropOverlay(ctx, canvas.width, canvas.height)
+  }, [crop, drawCropOverlay])
 
   const handleMouseDown = (e: React.MouseEvent) => {
     const rect = canvasRef.current?.getBoundingClientRect()
     if (!rect) return
-    dragStart.current = { x: e.clientX - rect.left - crop.x, y: e.clientY - rect.top - crop.y }
+    const scaleX = CANVAS_W / rect.width
+    const scaleY = CANVAS_H / rect.height
+    const canvasX = (e.clientX - rect.left) * scaleX
+    const canvasY = (e.clientY - rect.top) * scaleY
+    dragStart.current = { x: canvasX - crop.x, y: canvasY - crop.y }
     setIsDragging(true)
   }
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging || !canvasRef.current) return
     const rect = canvasRef.current.getBoundingClientRect()
-    const newX = Math.max(0, Math.min(e.clientX - rect.left - dragStart.current.x, canvasRef.current.width - crop.w))
-    const newY = Math.max(0, Math.min(e.clientY - rect.top - dragStart.current.y, canvasRef.current.height - crop.h))
-    setCrop(prev => ({ ...prev, x: newX, y: newY }))
+    const scaleX = CANVAS_W / rect.width
+    const scaleY = CANVAS_H / rect.height
+    const canvasX = Math.max(0, Math.min((e.clientX - rect.left) * scaleX, CANVAS_W))
+    const canvasY = Math.max(0, Math.min((e.clientY - rect.top) * scaleY, CANVAS_H))
+    const newX = Math.max(0, Math.min(canvasX - dragStart.current.x, CANVAS_W - crop.w))
+    const newY = Math.max(0, Math.min(canvasY - dragStart.current.y, CANVAS_H - crop.h))
+    setCrop(prev => ({ ...prev, x: Math.round(newX), y: Math.round(newY) }))
   }
 
   const handleMouseUp = () => {
     setIsDragging(false)
+  }
+
+  const handleApply = () => {
+    const img = imageRef.current
+    if (!img || !onApply) return
+    const scaleX = img.naturalWidth / CANVAS_W
+    const scaleY = img.naturalHeight / CANVAS_H
+    const sx = Math.round(crop.x * scaleX)
+    const sy = Math.round(crop.y * scaleY)
+    const sw = Math.round(crop.w * scaleX)
+    const sh = Math.round(crop.h * scaleY)
+
+    const outCanvas = document.createElement('canvas')
+    outCanvas.width = sw
+    outCanvas.height = sh
+    const outCtx = outCanvas.getContext('2d')
+    if (!outCtx) return
+    outCtx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
+    onApply(outCanvas.toDataURL('image/png'))
+    onClose()
   }
 
   if (!isOpen) return null
@@ -73,13 +130,13 @@ export function CropEditor({ photoId, isOpen, onClose }: CropEditorProps) {
             </svg>
           </button>
         </div>
-        {photo ? (
+        {src ? (
           <>
             <div className="border border-gray-300 rounded-lg overflow-hidden mb-4">
               <canvas
                 ref={canvasRef}
-                width={400}
-                height={500}
+                width={CANVAS_W}
+                height={CANVAS_H}
                 className="w-full cursor-move"
                 onMouseDown={handleMouseDown}
                 onMouseMove={handleMouseMove}
@@ -92,7 +149,7 @@ export function CropEditor({ photoId, isOpen, onClose }: CropEditorProps) {
                 Cancel
               </button>
               <button
-                onClick={() => { onClose() }}
+                onClick={handleApply}
                 className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"
               >
                 Apply Crop
@@ -100,7 +157,7 @@ export function CropEditor({ photoId, isOpen, onClose }: CropEditorProps) {
             </div>
           </>
         ) : (
-          <p className="text-gray-500 text-sm">Select a photo to crop</p>
+          <p className="text-gray-500 text-sm">No photo to crop</p>
         )}
       </div>
     </div>

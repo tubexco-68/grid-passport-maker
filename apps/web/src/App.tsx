@@ -7,6 +7,7 @@ import { PassportProvider, usePassport } from './contexts/PassportContext'
 import { CanvasProvider } from './contexts/CanvasContext'
 import { AIProvider } from './contexts/AIContext'
 import { CameraCapture } from './components/canvas/CameraCapture'
+import { CropEditor } from './components/canvas/CropEditor'
 import { ExportModal } from './components/export/ExportModal'
 import { PASSPORT_COUNTRIES } from '@grid-passport-maker/passport-core'
 import './App.css'
@@ -15,6 +16,8 @@ function AppContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isExportOpen, setIsExportOpen] = useState(false)
   const [isCameraOpen, setIsCameraOpen] = useState(false)
+  const [isCropOpen, setIsCropOpen] = useState(false)
+  const [pendingPhotoDataUrl, setPendingPhotoDataUrl] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
   const {
@@ -44,11 +47,23 @@ function AppContent() {
   }, [addPhoto, toast])
 
   const handleCameraCapture = useCallback((dataUrl: string) => {
-    const blob = dataURLToBlob(dataUrl)
+    setPendingPhotoDataUrl(dataUrl)
+    setIsCropOpen(true)
+  }, [])
+
+  const handleCropApply = useCallback((croppedDataUrl: string) => {
+    const blob = dataURLToBlob(croppedDataUrl)
     const file = new File([blob], `camera-${Date.now()}.png`, { type: 'image/png' })
-    addPhoto({ id: Date.now().toString(), dataUrl, file })
+    addPhoto({ id: Date.now().toString(), dataUrl: croppedDataUrl, file })
     toast({ title: 'Photo captured', description: 'From camera' })
+    setPendingPhotoDataUrl(null)
+    setIsCropOpen(false)
   }, [addPhoto, toast])
+
+  const handleCropClose = useCallback(() => {
+    setPendingPhotoDataUrl(null)
+    setIsCropOpen(false)
+  }, [])
 
   const handleExport = useCallback(() => {
     setIsExportOpen(true)
@@ -102,6 +117,15 @@ function AppContent() {
         <CameraCapture
           onCapture={handleCameraCapture}
           onClose={() => setIsCameraOpen(false)}
+        />
+      )}
+
+      {isCropOpen && pendingPhotoDataUrl && (
+        <CropEditor
+          dataUrl={pendingPhotoDataUrl}
+          isOpen={isCropOpen}
+          onClose={handleCropClose}
+          onApply={handleCropApply}
         />
       )}
 
