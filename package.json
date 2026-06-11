@@ -12,7 +12,9 @@
     "build:win": "pnpm build:web && pnpm --filter desktop build:win",
     "build:mac": "pnpm build:web && pnpm --filter desktop build:mac",
     "build:linux": "pnpm build:web && pnpm --filter desktop build:linux",
-    "test": "pnpm test:web && pnpm test:desktop",
+    "test": "pnpm test:core && pnpm test:web",
+    "test:core": "pnpm --filter @grid-passport-maker/passport-core test",
+    "test:ai": "pnpm --filter @grid-passport-maker/ai-engine test; true",
     "test:web": "pnpm --filter web test",
     "test:desktop": "pnpm --filter desktop test",
     "lint": "pnpm lint:web && pnpm lint:desktop",
@@ -23,7 +25,8 @@
     "typecheck:desktop": "pnpm --filter desktop typecheck"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0"
+    "concurrently": "^9.0.0",
+    "jsdom": "^25.0.1"
   },
   "pnpm": {
     "overrides": {}

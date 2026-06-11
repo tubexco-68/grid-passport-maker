@@ -7,21 +7,27 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "vitest",
+    "test": "vitest --run",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": ["ai", "face-detection", "background-removal", "enhancement"],
+  "keywords": [
+    "ai",
+    "face-detection",
+    "background-removal",
+    "enhancement"
+  ],
   "author": "Grid Passport Maker AI",
   "license": "MIT",
   "dependencies": {
     "@grid-passport-maker/passport-core": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "^5.8.0",
-    "vitest": "^2.1.0",
     "@types/node": "^22.0.0",
+    "canvas": "^3.2.3",
     "eslint": "^8.57.1",
-    "onnxruntime-web": "^1.20.0"
+    "onnxruntime-web": "^1.20.0",
+    "typescript": "^5.8.0",
+    "vitest": "^2.1.0"
   }
 }

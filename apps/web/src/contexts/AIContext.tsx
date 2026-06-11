@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, ReactNode } from 'react'
+import { createContext, useContext, useState, ReactNode, useCallback } from 'react'
+import type { ComplianceCheck } from '@grid-passport-maker/ai-engine'
 
 interface AIState {
   isProcessing: boolean
@@ -8,6 +9,7 @@ interface AIState {
   isDetecting: boolean
   isRemovingBackground: boolean
   isEnhancing: boolean
+  complianceResult: ComplianceCheck | null
 }
 
 interface AIContextType extends AIState {
@@ -18,6 +20,7 @@ interface AIContextType extends AIState {
   setDetecting: (detecting: boolean) => void
   setRemovingBackground: (removing: boolean) => void
   setEnhancing: (enhancing: boolean) => void
+  setComplianceResult: (result: ComplianceCheck | null) => void
   reset: () => void
 }
 
@@ -31,30 +34,75 @@ export function AIProvider({ children }: { children: ReactNode }) {
     complianceScore: 0,
     isDetecting: false,
     isRemovingBackground: false,
-    isEnhancing: false
+    isEnhancing: false,
+    complianceResult: null,
   })
 
-  const value: AIContextType = {
-    ...state,
-    setProcessing: (processing) => setState(prev => ({ ...prev, isProcessing: processing })),
-    setFaceDetected: (faceDetected) => setState(prev => ({ ...prev, faceDetected })),
-    setFaceCount: (faceCount) => setState(prev => ({ ...prev, faceCount })),
-    setComplianceScore: (complianceScore) => setState(prev => ({ ...prev, complianceScore })),
-    setDetecting: (isDetecting) => setState(prev => ({ ...prev, isDetecting })),
-    setRemovingBackground: (isRemovingBackground) => setState(prev => ({ ...prev, isRemovingBackground })),
-    setEnhancing: (isEnhancing) => setState(prev => ({ ...prev, isEnhancing })),
-    reset: () => setState({
-      isProcessing: false,
-      faceDetected: false,
-      faceCount: 0,
-      complianceScore: 0,
-      isDetecting: false,
-      isRemovingBackground: false,
-      isEnhancing: false
-    })
-  }
+  const setProcessing = useCallback(
+    (processing: boolean) => setState(prev => ({ ...prev, isProcessing: processing })),
+    []
+  )
+  const setFaceDetected = useCallback(
+    (faceDetected: boolean) => setState(prev => ({ ...prev, faceDetected })),
+    []
+  )
+  const setFaceCount = useCallback(
+    (faceCount: number) => setState(prev => ({ ...prev, faceCount })),
+    []
+  )
+  const setComplianceScore = useCallback(
+    (complianceScore: number) => setState(prev => ({ ...prev, complianceScore })),
+    []
+  )
+  const setDetecting = useCallback(
+    (isDetecting: boolean) => setState(prev => ({ ...prev, isDetecting })),
+    []
+  )
+  const setRemovingBackground = useCallback(
+    (isRemovingBackground: boolean) => setState(prev => ({ ...prev, isRemovingBackground })),
+    []
+  )
+  const setEnhancing = useCallback(
+    (isEnhancing: boolean) => setState(prev => ({ ...prev, isEnhancing })),
+    []
+  )
+  const setComplianceResult = useCallback(
+    (complianceResult: ComplianceCheck | null) => setState(prev => ({ ...prev, complianceResult })),
+    []
+  )
+  const reset = useCallback(
+    () =>
+      setState({
+        isProcessing: false,
+        faceDetected: false,
+        faceCount: 0,
+        complianceScore: 0,
+        isDetecting: false,
+        isRemovingBackground: false,
+        isEnhancing: false,
+        complianceResult: null,
+      }),
+    []
+  )
 
-  return <AIContext.Provider value={value}>{children}</AIContext.Provider>
+  return (
+    <AIContext.Provider
+      value={{
+        ...state,
+        setProcessing,
+        setFaceDetected,
+        setFaceCount,
+        setComplianceScore,
+        setDetecting,
+        setRemovingBackground,
+        setEnhancing,
+        setComplianceResult,
+        reset,
+      }}
+    >
+      {children}
+    </AIContext.Provider>
+  )
 }
 
 export function useAI() {

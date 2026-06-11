@@ -19,53 +19,103 @@ const enhanceEngine: EnhancementEngine = createEnhancementEngine()
 const complianceEngine: ComplianceChecker = createComplianceChecker()
 
 export function useFaceDetection() {
-  const { setDetecting, setFaceDetected, setFaceCount, reset } = useAI()
+  const {
+    setDetecting,
+    setFaceDetected,
+    setFaceCount,
+    setComplianceScore,
+    setComplianceResult,
+    reset,
+  } = useAI()
   const loadedRef = useRef(false)
 
-  const detectFaces = useCallback(async (imageElement: HTMLImageElement): Promise<FaceResult[] | null> => {
-    setDetecting(true)
-    reset()
-
-    try {
-      if (!loadedRef.current) {
-        await faceEngine.load()
-        loadedRef.current = true
-      }
-      const results = await faceEngine.detect(imageElement)
-      setFaceDetected(results.length > 0)
-      setFaceCount(results.length)
-      return results
-    } catch (error) {
-      console.error('Face detection failed:', error)
-      return null
-    } finally {
-      setDetecting(false)
+  const ensureLoaded = useCallback(async () => {
+    if (!loadedRef.current) {
+      await faceEngine.load()
+      loadedRef.current = true
     }
-  }, [setDetecting, setFaceDetected, setFaceCount, reset])
+  }, [])
 
-  return { detectFaces }
+  const detectFaces = useCallback(
+    async (
+      imageElement: HTMLImageElement | HTMLVideoElement
+    ): Promise<FaceResult[] | null> => {
+      setDetecting(true)
+      reset()
+
+      try {
+        await ensureLoaded()
+        const results = await faceEngine.detect(imageElement)
+        setFaceDetected(results.length > 0)
+        setFaceCount(results.length)
+        return results
+      } catch (error) {
+        console.error('Face detection failed:', error)
+        return null
+      } finally {
+        setDetecting(false)
+      }
+    },
+    [setDetecting, setFaceDetected, setFaceCount, reset, ensureLoaded]
+  )
+
+  const detectAndCheck = useCallback(
+    async (
+      imageElement: HTMLImageElement
+    ): Promise<{ faces: FaceResult[] | null; compliance: ComplianceCheck | null }> => {
+      setDetecting(true)
+      reset()
+
+      try {
+        await ensureLoaded()
+        const faces = await faceEngine.detect(imageElement)
+        setFaceDetected(faces.length > 0)
+        setFaceCount(faces.length)
+
+        if (faces.length > 0) {
+          const compliance = await complianceEngine.check(imageElement, faces[0])
+          setComplianceScore(compliance.overallScore)
+          setComplianceResult(compliance)
+          return { faces, compliance }
+        }
+
+        return { faces, compliance: null }
+      } catch (error) {
+        console.error('Face detection/compliance failed:', error)
+        return { faces: null, compliance: null }
+      } finally {
+        setDetecting(false)
+      }
+    },
+    [setDetecting, setFaceDetected, setFaceCount, setComplianceScore, setComplianceResult, reset, ensureLoaded]
+  )
+
+  return { detectFaces, detectAndCheck, ensureLoaded }
 }
 
 export function useBackgroundRemoval() {
   const { setRemovingBackground } = useAI()
   const loadedRef = useRef(false)
 
-  const removeBackground = useCallback(async (imageElement: HTMLImageElement) => {
-    setRemovingBackground(true)
-    try {
-      if (!loadedRef.current) {
-        await bgEngine.load()
-        loadedRef.current = true
+  const removeBackground = useCallback(
+    async (imageElement: HTMLImageElement) => {
+      setRemovingBackground(true)
+      try {
+        if (!loadedRef.current) {
+          await bgEngine.load()
+          loadedRef.current = true
+        }
+        const result = await bgEngine.remove(imageElement)
+        return result.mask
+      } catch (error) {
+        console.error('Background removal failed:', error)
+        throw error
+      } finally {
+        setRemovingBackground(false)
       }
-      const result = await bgEngine.remove(imageElement)
-      return result.mask
-    } catch (error) {
-      console.error('Background removal failed:', error)
-      throw error
-    } finally {
-      setRemovingBackground(false)
-    }
-  }, [setRemovingBackground])
+    },
+    [setRemovingBackground]
+  )
 
   return { removeBackground }
 }
@@ -73,42 +123,53 @@ export function useBackgroundRemoval() {
 export function useEnhancement() {
   const { setEnhancing } = useAI()
 
-  const enhance = useCallback((imageData: ImageData, options?: {
-    brightness?: number
-    contrast?: number
-    saturation?: number
-    denoise?: boolean
-  }) => {
-    setEnhancing(true)
-    try {
-      const result = enhanceEngine.enhance(imageData, options || {})
-      return result
-    } finally {
-      setEnhancing(false)
-    }
-  }, [setEnhancing])
+  const enhance = useCallback(
+    (
+      imageData: ImageData,
+      options?: {
+        brightness?: number
+        contrast?: number
+        saturation?: number
+        denoise?: boolean
+      }
+    ) => {
+      setEnhancing(true)
+      try {
+        const result = enhanceEngine.enhance(imageData, options || {})
+        return result
+      } finally {
+        setEnhancing(false)
+      }
+    },
+    [setEnhancing]
+  )
 
   return { enhance }
 }
 
 export function useComplianceCheck() {
-  const { setProcessing } = useAI()
+  const { setProcessing, setComplianceScore, setComplianceResult } = useAI()
 
-  const check = useCallback(async (
-    imageElement: HTMLImageElement,
-    faceResult: FaceResult
-  ): Promise<ComplianceCheck | null> => {
-    setProcessing(true)
-    try {
-      const result = await complianceEngine.check(imageElement, faceResult)
-      return result
-    } catch (error) {
-      console.error('Compliance check failed:', error)
-      return null
-    } finally {
-      setProcessing(false)
-    }
-  }, [setProcessing])
+  const check = useCallback(
+    async (
+      imageElement: HTMLImageElement,
+      faceResult: FaceResult
+    ): Promise<ComplianceCheck | null> => {
+      setProcessing(true)
+      try {
+        const result = await complianceEngine.check(imageElement, faceResult)
+        setComplianceScore(result.overallScore)
+        setComplianceResult(result)
+        return result
+      } catch (error) {
+        console.error('Compliance check failed:', error)
+        return null
+      } finally {
+        setProcessing(false)
+      }
+    },
+    [setProcessing, setComplianceScore, setComplianceResult]
+  )
 
   return { check }
 }

@@ -23,7 +23,15 @@ export interface EnhancementOptions {
   denoise?: boolean
 }
 
+export interface ComplianceDetail {
+  passed: boolean
+  message: string
+  severity: 'error' | 'warning' | 'pass'
+}
+
 export interface ComplianceCheck {
+  overallPass: boolean
+  overallScore: number
   faceDetected: boolean
   faceSizeRatio: number
   eyePosition: 'correct' | 'too_high' | 'too_low' | 'not_found'
@@ -32,17 +40,16 @@ export interface ComplianceCheck {
   shadowsDetected: boolean
   expression: 'neutral' | 'smile' | 'other'
   glassesDetected: boolean
+  blurDetected: boolean
+  lightingValid: boolean
+  details: ComplianceDetail[]
   recommendations: string[]
 }
 
 export interface FaceDetectionEngine {
   load(): Promise<void>
-  detect(imageElement: HTMLImageElement): Promise<FaceResult[]>
-  estimateHeadPose(landmarks: Point[]): {
-    roll: number
-    pitch: number
-    yaw: number
-  }
+  detect(imageElement: HTMLImageElement | HTMLVideoElement): Promise<FaceResult[]>
+  estimateHeadPose(landmarks: Point[]): { roll: number; pitch: number; yaw: number }
   isEyeOpen(landmark0: Point, landmark1: Point): number
 }
 
@@ -52,17 +59,11 @@ export interface BackgroundRemovalEngine {
 }
 
 export interface EnhancementEngine {
-  enhance(
-    imageData: ImageData,
-    options: EnhancementOptions
-  ): ImageData
+  enhance(imageData: ImageData, options: EnhancementOptions): ImageData
 }
 
 export interface ComplianceChecker {
-  check(
-    imageElement: HTMLImageElement,
-    faceResult: FaceResult
-  ): Promise<ComplianceCheck>
+  check(imageElement: HTMLImageElement, faceResult: FaceResult): Promise<ComplianceCheck>
 }
 
 class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
@@ -71,18 +72,18 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
 
   async load(): Promise<void> {
     try {
-      const faceDetection = await import(
-        '@mediapipe/face_detection'
-      )
+      const faceDetection = await import('@mediapipe/face_detection')
       const faceMesh = await import('@mediapipe/face_mesh')
       const camera = await import('@mediapipe/camera_utils')
 
       this.detector = new faceDetection.FaceDetection({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.0.0/${file}`
+        locateFile: (file) =>
+          `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.0.0/${file}`,
       })
 
       this.faceMesh = new faceMesh.FaceMesh({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.0.0/${file}`
+        locateFile: (file) =>
+          `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.0.0/${file}`,
       })
 
       console.log('MediaPipe face detection and mesh models loaded')
@@ -92,7 +93,9 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
     }
   }
 
-  async detect(imageElement: HTMLImageElement): Promise<FaceResult[]> {
+  async detect(
+    imageElement: HTMLImageElement | HTMLVideoElement
+  ): Promise<FaceResult[]> {
     if (!this.detector || !this.faceMesh) {
       throw new Error('Face detection models not loaded')
     }
@@ -108,11 +111,14 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
                   x: face.boundingBox.xMin,
                   y: face.boundingBox.yMin,
                   width: face.boundingBox.width,
-                  height: face.boundingBox.height
+                  height: face.boundingBox.height,
                 },
                 score: face.score[0],
-                landmarks: face.keypoints.map((pt: any) => ({ x: pt.x, y: pt.y })),
-                time: performance.now()
+                landmarks: face.keypoints.map((pt: any) => ({
+                  x: pt.x,
+                  y: pt.y,
+                })),
+                time: performance.now(),
               }
             })
           )
@@ -124,16 +130,8 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
     })
   }
 
-  estimateHeadPose(landmarks: Point[]): {
-    roll: number
-    pitch: number
-    yaw: number
-  } {
-    return {
-      roll: 0,
-      pitch: 0,
-      yaw: 0
-    }
+  estimateHeadPose(landmarks: Point[]): { roll: number; pitch: number; yaw: number } {
+    return { roll: 0, pitch: 0, yaw: 0 }
   }
 
   isEyeOpen(landmark0: Point, landmark1: Point): number {
@@ -155,7 +153,9 @@ class OnnxBackgroundRemovalEngine implements BackgroundRemovalEngine {
     }
   }
 
-  async remove(imageElement: HTMLImageElement): Promise<BackgroundRemovalResult> {
+  async remove(
+    imageElement: HTMLImageElement
+  ): Promise<BackgroundRemovalResult> {
     if (!this.session) {
       throw new Error('Background removal model not loaded')
     }
@@ -186,11 +186,14 @@ class OnnxBackgroundRemovalEngine implements BackgroundRemovalEngine {
       tensorData[index++] = inputData[i + 2] / 255
     }
 
-    const tensor = new ort.Tensor('float32', tensorData, [1, 3, canvas.height, canvas.width])
+    const tensor = new ort.Tensor('float32', tensorData, [
+      1,
+      3,
+      canvas.height,
+      canvas.width,
+    ])
 
-    const outputs = await this.session.run({
-      input: tensor
-    })
+    const outputs = await this.session.run({ input: tensor })
 
     const output = outputs.output.data as Float32Array
 
@@ -213,20 +216,26 @@ class OnnxBackgroundRemovalEngine implements BackgroundRemovalEngine {
 
 class CanvasEnhancementEngine implements EnhancementEngine {
   enhance(imageData: ImageData, options: EnhancementOptions): ImageData {
-    const { brightness = 0, contrast = 0, saturation = 0, denoise = false } = options
+    const {
+      brightness = 0,
+      contrast = 0,
+      saturation = 0,
+      denoise = false,
+    } = options
     const data = new Uint8ClampedArray(imageData.data)
 
     const brightnessFactor = brightness / 255
-    const contrastFactor = (259 * (contrast + 255)) / (255 * (259 - contrast))
+    const contrastFactor =
+      (259 * (contrast + 255)) / (255 * (259 - contrast))
 
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i]
       const g = data[i + 1]
       const b = data[i + 2]
 
-      let nr = r + (r * brightnessFactor)
-      let ng = g + (g * brightnessFactor)
-      let nb = b + (b * brightnessFactor)
+      let nr = r + r * brightnessFactor
+      let ng = g + g * brightnessFactor
+      let nb = b + b * brightnessFactor
 
       nr = nr * contrastFactor
       ng = ng * contrastFactor
@@ -238,9 +247,9 @@ class CanvasEnhancementEngine implements EnhancementEngine {
 
       if (denoise) {
         const gray = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-        nr = (nr * (1 - gray)) + (gray * 255)
-        ng = (ng * (1 - gray)) + (gray * 255)
-        nb = (nb * (1 - gray)) + (gray * 255)
+        nr = nr * (1 - gray) + gray * 255
+        ng = ng * (1 - gray) + gray * 255
+        nb = nb * (1 - gray) + gray * 255
       }
 
       const hsv = this.rgbToHsv(nr, ng, nb)
@@ -256,11 +265,11 @@ class CanvasEnhancementEngine implements EnhancementEngine {
     return new ImageData(data, imageData.width, imageData.height)
   }
 
-  private rgbToHsv(r: number, g: number, b: number): {
-    h: number
-    s: number
-    v: number
-  } {
+  private rgbToHsv(
+    r: number,
+    g: number,
+    b: number
+  ): { h: number; s: number; v: number } {
     r /= 255
     g /= 255
     b /= 255
@@ -289,7 +298,11 @@ class CanvasEnhancementEngine implements EnhancementEngine {
     return { h, s, v }
   }
 
-  private hsvToRgb(h: number, s: number, v: number): { r: number; g: number; b: number } {
+  private hsvToRgb(
+    h: number,
+    s: number,
+    v: number
+  ): { r: number; g: number; b: number } {
     h = h / 360
     const i = Math.floor(h * 6)
     const f = h * 6 - i
@@ -298,50 +311,411 @@ class CanvasEnhancementEngine implements EnhancementEngine {
     const t = v * (1 - (1 - f) * s)
 
     switch (i % 6) {
-      case 0: return { r: v, g: t, b: p }
-      case 1: return { r: q, g: v, b: p }
-      case 2: return { r: p, g: v, b: t }
-      case 3: return { r: p, g: q, b: v }
-      case 4: return { r: t, g: p, b: v }
-      case 5: return { r: v, g: p, b: q }
-      default: return { r: v, g: v, b: v }
+      case 0:
+        return { r: v, g: t, b: p }
+      case 1:
+        return { r: q, g: v, b: p }
+      case 2:
+        return { r: p, g: v, b: t }
+      case 3:
+        return { r: p, g: q, b: v }
+      case 4:
+        return { r: t, g: p, b: v }
+      case 5:
+        return { r: v, g: p, b: q }
+      default:
+        return { r: v, g: v, b: v }
     }
   }
 }
 
-class SimpleComplianceChecker implements ComplianceChecker {
+function detectBlur(imageData: ImageData): number {
+  const w = imageData.width
+  const h = imageData.height
+  const data = imageData.data
+
+  const gray = new Float32Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const off = i * 4
+    gray[i] = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
+  }
+
+  let sum = 0
+  let count = 0
+  const kernel = [0, 1, 0, 1, -4, 1, 0, 1, 0]
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x
+      let laplacian = 0
+      for (let ky = -1; ky <= 1; ky++) {
+        for (let kx = -1; kx <= 1; kx++) {
+          const kidx = (ky + 1) * 3 + (kx + 1)
+          laplacian += gray[(y + ky) * w + (x + kx)] * kernel[kidx]
+        }
+      }
+      sum += laplacian * laplacian
+      count++
+    }
+  }
+
+  return count > 0 ? Math.sqrt(sum / count) : 0
+}
+
+function checkLighting(imageData: ImageData): {
+  lightingValid: boolean
+  shadowsDetected: boolean
+} {
+  const w = imageData.width
+  const h = imageData.height
+  const data = imageData.data
+
+  const topHalf: number[] = []
+  const bottomHalf: number[] = []
+  const midY = Math.floor(h / 2)
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const off = (y * w + x) * 4
+      const brightness = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
+      if (y < midY) {
+        topHalf.push(brightness)
+      } else {
+        bottomHalf.push(brightness)
+      }
+    }
+  }
+
+  const topAvg = topHalf.reduce((a, b) => a + b, 0) / topHalf.length
+  const bottomAvg = bottomHalf.reduce((a, b) => a + b, 0) / bottomHalf.length
+  const diff = Math.abs(topAvg - bottomAvg)
+
+  const allBrightness: number[] = []
+  for (let y = 0; y < h; y += 4) {
+    for (let x = 0; x < w; x += 4) {
+      const off = (y * w + x) * 4
+      allBrightness.push(
+        0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
+      )
+    }
+  }
+
+  allBrightness.sort((a, b) => a - b)
+  const p10 = allBrightness[Math.floor(allBrightness.length * 0.1)]
+  const p90 = allBrightness[Math.floor(allBrightness.length * 0.9)]
+  const contrastRange = p90 - p10
+  const shadowsDetected = contrastRange > 120 && diff > 40
+
+  return {
+    lightingValid: contrastRange < 140 && diff < 50,
+    shadowsDetected,
+  }
+}
+
+function checkEyePosition(
+  faceBox: Box,
+  imageWidth: number,
+  imageHeight: number
+): { eyePosition: ComplianceCheck['eyePosition']; faceSizeRatio: number } {
+  const faceCenterY = faceBox.y + faceBox.height / 2
+  const imageCenterY = imageHeight / 2
+  const relPos = (faceCenterY - imageCenterY) / imageHeight
+  const faceSizeRatio =
+    (faceBox.width * faceBox.height) / (imageWidth * imageHeight)
+
+  let eyePosition: ComplianceCheck['eyePosition'] = 'not_found'
+  if (Math.abs(relPos) < 0.05) {
+    eyePosition = 'correct'
+  } else if (relPos < 0) {
+    eyePosition = 'too_high'
+  } else {
+    eyePosition = 'too_low'
+  }
+
+  return { eyePosition, faceSizeRatio }
+}
+
+function checkHeadTilt(faceBox: Box): ComplianceCheck['headTilt'] {
+  const aspect = faceBox.width / faceBox.height
+  if (aspect > 0.95 && aspect < 1.05) return 'none'
+  if (aspect > 0.8 && aspect < 1.2) return 'slight'
+  return 'excessive'
+}
+
+function analyzeBackground(
+  imageData: ImageData,
+  faceBox: Box,
+  imageWidth: number,
+  imageHeight: number
+): { backgroundValid: boolean; glassesDetected: boolean } {
+  const data = imageData.data
+  const margin = 20
+  const left = Math.max(0, Math.floor(faceBox.x - margin))
+  const top = Math.max(0, Math.floor(faceBox.y - margin))
+  const right = Math.min(imageWidth - 1, Math.floor(faceBox.x + faceBox.width + margin))
+  const bottom = Math.min(imageHeight - 1, Math.floor(faceBox.y + faceBox.height + margin))
+
+  let faceR = 0, faceG = 0, faceB = 0, facePixels = 0
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const off = (y * imageWidth + x) * 4
+      faceR += data[off]
+      faceG += data[off + 1]
+      faceB += data[off + 2]
+      facePixels++
+    }
+  }
+  faceR /= facePixels
+  faceG /= facePixels
+  faceB /= facePixels
+
+  let bgR = 0, bgG = 0, bgB = 0, bgPixels = 0
+  const corners = [
+    { x: 0, y: 0 },
+    { x: Math.floor(imageWidth * 0.1), y: 0 },
+    { x: 0, y: Math.floor(imageHeight * 0.1) },
+    { x: imageWidth - 1, y: 0 },
+    { x: imageWidth - 1, y: Math.floor(imageHeight * 0.1) },
+    { x: 0, y: imageHeight - 1 },
+    { x: Math.floor(imageWidth * 0.1), y: imageHeight - 1 },
+    { x: imageWidth - 1, y: imageHeight - 1 },
+    { x: imageWidth - 1, y: imageHeight - 1 - Math.floor(imageHeight * 0.1) },
+  ]
+
+  for (const c of corners) {
+    if (c.x >= left && c.x <= right && c.y >= top && c.y <= bottom) continue
+    const off = (c.y * imageWidth + c.x) * 4
+    bgR += data[off]
+    bgG += data[off + 1]
+    bgB += data[off + 2]
+    bgPixels++
+  }
+
+  if (bgPixels > 0) {
+    bgR /= bgPixels
+    bgG /= bgPixels
+    bgB /= bgPixels
+  }
+
+  const colorDiff = Math.sqrt(
+    (faceR - bgR) ** 2 + (faceG - bgG) ** 2 + (faceB - bgB) ** 2
+  )
+  const backgroundValid = colorDiff > 30
+
+  const grayFace = 0.299 * faceR + 0.587 * faceG + 0.114 * faceB
+  const grayBg = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB
+  const glassesDetected = Math.abs(grayFace - grayBg) < 15 && colorDiff < 50
+
+  return { backgroundValid, glassesDetected }
+}
+
+function detectExpression(landmarks: Point[]): ComplianceCheck['expression'] {
+  if (landmarks.length < 4) return 'other'
+
+  const mouthLeft = landmarks[landmarks.length > 4 ? 4 : 0]
+  const mouthRight = landmarks[landmarks.length > 4 ? 5 : 1]
+  const mouthWidth = Math.abs(mouthRight.x - mouthLeft.x)
+
+  const nose = landmarks[0]
+  const chin = landmarks[landmarks.length > 2 ? 2 : landmarks.length - 1]
+  const faceHeight = Math.abs(chin.y - nose.y)
+
+  const smileRatio = mouthWidth / faceHeight
+  if (smileRatio > 0.5) return 'smile'
+  if (smileRatio > 0.3) return 'neutral'
+  return 'other'
+}
+
+class RealComplianceChecker implements ComplianceChecker {
   async check(
     imageElement: HTMLImageElement,
     faceResult: FaceResult
   ): Promise<ComplianceCheck> {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    canvas.width = imageElement.naturalWidth || imageElement.width
+    canvas.height = imageElement.naturalHeight || imageElement.height
+    ctx?.drawImage(imageElement, 0, 0)
+    const imageData = ctx?.getImageData(0, 0, canvas.width, canvas.height)
+
     const recommendations: string[] = []
-
+    const details: ComplianceDetail[] = []
     const faceBox = faceResult.box
-    const imageWidth = imageElement.naturalWidth
-    const imageHeight = imageElement.naturalHeight
-    const faceSizeRatio = (faceBox.width * faceBox.height) / (imageWidth * imageHeight)
+    const imageWidth = canvas.width
+    const imageHeight = canvas.height
+    const faceDetected = faceResult.score > 0.5
 
-    const compliance: ComplianceCheck = {
-      faceDetected: faceResult.score > 0.5,
-      faceSizeRatio: parseFloat(faceSizeRatio.toFixed(2)),
-      eyePosition: 'not_found',
-      headTilt: 'not_found',
-      backgroundValid: true,
-      shadowsDetected: false,
-      expression: 'neutral',
-      glassesDetected: false,
-      recommendations
+    details.push({
+      passed: faceDetected,
+      message: faceDetected ? 'Face detected' : 'No face detected',
+      severity: faceDetected ? 'pass' : 'error',
+    })
+    if (!faceDetected) {
+      recommendations.push('Position your face in the frame')
     }
 
-    if (faceSizeRatio < 0.7) {
-      recommendations.push('Face too small, move closer to camera')
-    } else if (faceSizeRatio > 0.8) {
-      recommendations.push('Face too large, move further from camera')
+    const { eyePosition, faceSizeRatio } = checkEyePosition(
+      faceBox,
+      imageWidth,
+      imageHeight
+    )
+
+    const faceSizePass =
+      faceSizeRatio > 0.08 && faceSizeRatio < 0.35
+    details.push({
+      passed: faceSizePass,
+      message: faceSizePass
+        ? 'Face size is appropriate'
+        : faceSizeRatio > 0.35
+        ? 'Face too large, move further from camera'
+        : 'Face too small, move closer to camera',
+      severity: faceSizePass ? 'pass' : 'error',
+    })
+    if (!faceSizePass) {
+      recommendations.push(
+        faceSizeRatio > 0.35
+          ? 'Move further from the camera'
+          : 'Move closer to the camera'
+      )
+    }
+
+    const eyePass = eyePosition === 'correct'
+    details.push({
+      passed: eyePass,
+      message: eyePass
+        ? 'Eye position is correct'
+        : eyePosition === 'too_high'
+        ? 'Face too high in frame'
+        : 'Face too low in frame',
+      severity: eyePass ? 'pass' : 'warning',
+    })
+    if (!eyePass) {
+      recommendations.push(
+        eyePosition === 'too_high'
+          ? 'Move your face down'
+          : 'Move your face up'
+      )
+    }
+
+    const headTilt = checkHeadTilt(faceBox)
+    const tiltPass = headTilt === 'none' || headTilt === 'slight'
+    details.push({
+      passed: tiltPass,
+      message: tiltPass
+        ? 'Head position is good'
+        : 'Head is tilted excessively, face forward',
+      severity: tiltPass ? 'pass' : 'error',
+    })
+    if (!tiltPass) {
+      recommendations.push('Keep your head straight, facing forward')
+    }
+
+    let blurDetected = false
+    let lightingValid = true
+    let shadowsDetected = false
+    let backgroundValid = true
+    let glassesDetected = false
+    let expression: ComplianceCheck['expression'] = 'neutral'
+
+    if (imageData) {
+      const blurScore = detectBlur(imageData)
+      blurDetected = blurScore < 15
+      details.push({
+        passed: !blurDetected,
+        message: blurDetected
+          ? 'Image is blurry, hold still'
+          : 'Image is sharp',
+        severity: blurDetected ? 'error' : 'pass',
+      })
+      if (blurDetected) {
+        recommendations.push('Hold the camera steady')
+      }
+
+      const lighting = checkLighting(imageData)
+      lightingValid = lighting.lightingValid
+      shadowsDetected = lighting.shadowsDetected
+      details.push({
+        passed: lightingValid,
+        message: lightingValid
+          ? 'Lighting is even'
+          : 'Uneven lighting detected, find better lighting',
+        severity: lightingValid ? 'pass' : 'warning',
+      })
+      if (shadowsDetected) {
+        details.push({
+          passed: false,
+          message: 'Harsh shadows detected, adjust lighting',
+          severity: 'warning',
+        })
+        recommendations.push('Avoid harsh shadows on your face')
+      }
+
+      const bg = analyzeBackground(imageData, faceBox, imageWidth, imageHeight)
+      backgroundValid = bg.backgroundValid
+      glassesDetected = bg.glassesDetected
+      details.push({
+        passed: backgroundValid,
+        message: backgroundValid
+          ? 'Good background contrast'
+          : 'Background blends with face, use plain contrasting background',
+        severity: backgroundValid ? 'pass' : 'warning',
+      })
+      if (!backgroundValid) {
+        recommendations.push('Use a plain light or dark background')
+      }
+
+      if (glassesDetected) {
+        details.push({
+          passed: false,
+          message: 'Glasses detected, remove if possible',
+          severity: 'warning',
+        })
+        recommendations.push('Remove glasses if possible')
+      }
+
+      expression = detectExpression(faceResult.landmarks)
+      const exprPass =
+        expression === 'neutral' || expression === 'smile'
+      details.push({
+        passed: exprPass,
+        message: exprPass
+          ? 'Expression is appropriate'
+          : 'Use a neutral expression',
+        severity: exprPass ? 'pass' : 'warning',
+      })
+      if (!exprPass) {
+        recommendations.push('Use a neutral facial expression')
+      }
+    }
+
+    const passedChecks = details.filter((d) => d.passed).length
+    const totalChecks = details.length
+    const overallScore = Math.round((passedChecks / totalChecks) * 100)
+    const overallPass = faceDetected && overallScore >= 70
+
+    if (!overallPass) {
+      recommendations.unshift(
+        `Score: ${overallScore}% — needs improvement`
+      )
     } else {
-      compliance.eyePosition = 'correct'
+      recommendations.unshift(`Score: ${overallScore}% — photo looks good!`)
     }
 
-    return compliance
+    return {
+      overallPass,
+      overallScore,
+      faceDetected,
+      faceSizeRatio: parseFloat(faceSizeRatio.toFixed(2)),
+      eyePosition,
+      headTilt,
+      backgroundValid,
+      shadowsDetected,
+      expression,
+      glassesDetected,
+      blurDetected,
+      lightingValid,
+      details,
+      recommendations,
+    }
   }
 }
 
@@ -358,5 +732,5 @@ export function createEnhancementEngine(): EnhancementEngine {
 }
 
 export function createComplianceChecker(): ComplianceChecker {
-  return new SimpleComplianceChecker()
+  return new RealComplianceChecker()
 }
