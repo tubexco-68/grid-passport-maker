@@ -116,7 +116,7 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
               }
             })
           )
-        }n
+        })
         this.detector.send({ image: imageElement })
       } catch (error) {
         reject(error)
@@ -243,10 +243,10 @@ class CanvasEnhancementEngine implements EnhancementEngine {
         nb = (nb * (1 - gray)) + (gray * 255)
       }
 
-      const hsv = rgbToHsv(nr, ng, nb)
+      const hsv = this.rgbToHsv(nr, ng, nb)
       hsv.s = Math.min(1, hsv.s * (1 + saturation))
 
-      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v)
+      const rgb = this.hsvToRgb(hsv.h, hsv.s, hsv.v)
 
       data[i] = rgb.r
       data[i + 1] = rgb.g

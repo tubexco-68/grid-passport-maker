@@ -7,14 +7,17 @@ interface PassportCanvasProps {
 }
 
 export function PassportCanvas({ className }: PassportCanvasProps) {
-  const canvasRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null)
   const { setCanvas, addObject, removeObject, setSelectedObject } = useCanvas()
 
   useEffect(() => {
-    if (!canvasRef.current) return
+    if (!containerRef.current) return
 
-    const canvas = new fabric.Canvas(canvasRef.current, {
+    const el = document.createElement('canvas')
+    containerRef.current.appendChild(el)
+    const canvas = new fabric.Canvas(el, {
       width: 400,
       height: 600,
       backgroundColor: '#f8f9fa',
@@ -63,7 +66,7 @@ export function PassportCanvas({ className }: PassportCanvasProps) {
 
   return (
     <div className={`relative bg-white rounded-lg shadow-lg overflow-hidden ${className || ''}`}>
-      <div ref={canvasRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full" />
       <div className="absolute bottom-4 right-4 flex space-x-2">
         <button
           onClick={() => fabricCanvas?.zoomToPoint(new fabric.Point(200, 300), 0.8)}

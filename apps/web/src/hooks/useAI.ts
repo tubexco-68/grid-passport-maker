@@ -1,26 +1,40 @@
-import { useCallback } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useRef } from 'react'
 import { useAI } from '../contexts/AIContext'
+import {
+  createFaceDetectionEngine,
+  createBackgroundRemovalEngine,
+  createEnhancementEngine,
+  createComplianceChecker,
+  type FaceDetectionEngine,
+  type BackgroundRemovalEngine,
+  type EnhancementEngine,
+  type ComplianceChecker,
+  type FaceResult,
+  type ComplianceCheck,
+} from '@grid-passport-maker/ai-engine'
+
+const faceEngine: FaceDetectionEngine = createFaceDetectionEngine()
+const bgEngine: BackgroundRemovalEngine = createBackgroundRemovalEngine()
+const enhanceEngine: EnhancementEngine = createEnhancementEngine()
+const complianceEngine: ComplianceChecker = createComplianceChecker()
 
 export function useFaceDetection() {
   const { setDetecting, setFaceDetected, setFaceCount, reset } = useAI()
+  const loadedRef = useRef(false)
 
-  const detectFaces = useCallback(async (imageElement: HTMLImageElement) => {
+  const detectFaces = useCallback(async (imageElement: HTMLImageElement): Promise<FaceResult[] | null> => {
     setDetecting(true)
     reset()
 
     try {
-      const response = await fetch('/api/detect-faces', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: imageElement.toDataURL() })
-      })
-
-      const result = await response.json()
-      setFaceDetected(result.detected)
-      setFaceCount(result.count)
-
-      return result
+      if (!loadedRef.current) {
+        await faceEngine.load()
+        loadedRef.current = true
+      }
+      const results = await faceEngine.detect(imageElement)
+      setFaceDetected(results.length > 0)
+      setFaceCount(results.length)
+      return results
     } catch (error) {
       console.error('Face detection failed:', error)
       return null
@@ -34,18 +48,16 @@ export function useFaceDetection() {
 
 export function useBackgroundRemoval() {
   const { setRemovingBackground } = useAI()
+  const loadedRef = useRef(false)
 
   const removeBackground = useCallback(async (imageElement: HTMLImageElement) => {
     setRemovingBackground(true)
-
     try {
-      const response = await fetch('/api/remove-background', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: imageElement.toDataURL() })
-      })
-
-      const result = await response.json()
+      if (!loadedRef.current) {
+        await bgEngine.load()
+        loadedRef.current = true
+      }
+      const result = await bgEngine.remove(imageElement)
       return result.mask
     } catch (error) {
       console.error('Background removal failed:', error)
@@ -56,4 +68,47 @@ export function useBackgroundRemoval() {
   }, [setRemovingBackground])
 
   return { removeBackground }
+}
+
+export function useEnhancement() {
+  const { setEnhancing } = useAI()
+
+  const enhance = useCallback((imageData: ImageData, options?: {
+    brightness?: number
+    contrast?: number
+    saturation?: number
+    denoise?: boolean
+  }) => {
+    setEnhancing(true)
+    try {
+      const result = enhanceEngine.enhance(imageData, options || {})
+      return result
+    } finally {
+      setEnhancing(false)
+    }
+  }, [setEnhancing])
+
+  return { enhance }
+}
+
+export function useComplianceCheck() {
+  const { setProcessing } = useAI()
+
+  const check = useCallback(async (
+    imageElement: HTMLImageElement,
+    faceResult: FaceResult
+  ): Promise<ComplianceCheck | null> => {
+    setProcessing(true)
+    try {
+      const result = await complianceEngine.check(imageElement, faceResult)
+      return result
+    } catch (error) {
+      console.error('Compliance check failed:', error)
+      return null
+    } finally {
+      setProcessing(false)
+    }
+  }, [setProcessing])
+
+  return { check }
 }

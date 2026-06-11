@@ -1,96 +1,91 @@
-import React, { useState } from 'react'
-import { useCanvas } from '../contexts/CanvasContext'
-import { usePassport } from '../contexts/PassportContext'
-import { useAI } from '../contexts/AIContext'
+import { useRef, useState } from 'react'
+import { useCanvas } from '../../contexts/CanvasContext'
+import { usePassport } from '../../contexts/PassportContext'
+import { useAI } from '../../contexts/AIContext'
 
-export function ExportModal() {
-  const [isOpen, setIsOpen] = useState(false)
+interface ExportModalProps {
+  isOpen: boolean
+  onClose: () => void
+}
+
+export function ExportModal({ isOpen, onClose }: ExportModalProps) {
   const { exportCanvas } = useCanvas()
-  const { country, gridSize, orientation, resolution } = usePassport()
+  const { country, gridSize, paperSize, setExporting } = usePassport()
   const { complianceScore, faceCount } = useAI()
+  const [exporting, setLocalExporting] = useState(false)
 
-  const handleExport = async (format: 'pdf' | 'png' | 'jpg') => {
+  const handleExport = async (format: 'png' | 'jpg') => {
+    setLocalExporting(true)
+    setExporting(true)
     try {
       const dataUrl = await exportCanvas()
 
-      if (format === 'pdf') {
-        const { default: html2pdf } = await import('html2pdf.js')
-        const element = document.createElement('div')
-        element.innerHTML = `<img src="${dataUrl}" />`
-        await html2pdf().from(element).save(`passport-grid-${country}-${Date.now()}.pdf`)
-      } else {
-        const link = document.createElement('a')
-        link.download = `passport-grid-${country}-${Date.now()}.${format}`
-        link.href = dataUrl
-        link.click()
-      }
+      const link = document.createElement('a')
+      link.download = `passport-grid-${country}-${paperSize}-${Date.now()}.${format}`
+      link.href = dataUrl
+      link.click()
+      onClose()
     } catch (error) {
       console.error('Export failed:', error)
+    } finally {
+      setLocalExporting(false)
+      setExporting(false)
     }
   }
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-        <h3 className="text-lg font-semibold mb-4">Export Passport Grid</h3>
+  if (!isOpen) return null
 
-        <div className="space-y-4 mb-6">
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Country:</span>
-            <span className="text-sm font-medium">{country}</span>
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-gray-900">Export Passport Grid</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="space-y-3 mb-6">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Country:</span>
+            <span className="font-medium text-gray-900">{country}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Photos per sheet:</span>
-            <span className="text-sm font-medium">{gridSize}</span>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Photos per sheet:</span>
+            <span className="font-medium text-gray-900">{gridSize}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Orientation:</span>
-            <span className="text-sm font-medium">{orientation}</span>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Paper:</span>
+            <span className="font-medium text-gray-900">{paperSize}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Resolution:</span>
-            <span className="text-sm font-medium">{resolution} DPI</span>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Faces detected:</span>
+            <span className="font-medium text-gray-900">{faceCount}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Faces detected:</span>
-            <span className="text-sm font-medium">{faceCount}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-600">Compliance score:</span>
-            <span className="text-sm font-medium">{complianceScore}%</span>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Compliance:</span>
+            <span className="font-medium text-gray-900">{complianceScore}%</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <button
-            onClick={() => handleExport('pdf')}
-            className="px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <div className="text-sm font-medium">PDF</div>
-            <div className="text-xs opacity-90">Print Ready</div>
-          </button>
+        <div className="grid grid-cols-2 gap-3">
           <button
             onClick={() => handleExport('png')}
-            className="px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+            disabled={exporting}
+            className="px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium"
           >
-            <div className="text-sm font-medium">PNG</div>
-            <div className="text-xs opacity-90">High Quality</div>
+            {exporting ? 'Exporting...' : 'Export PNG'}
           </button>
           <button
             onClick={() => handleExport('jpg')}
-            className="px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+            disabled={exporting}
+            className="px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 transition-colors text-sm font-medium"
           >
-            <div className="text-sm font-medium">JPG</div>
-            <div className="text-xs opacity-90">Web Ready</div>
+            {exporting ? 'Exporting...' : 'Export JPG'}
           </button>
         </div>
-
-        <button
-          onClick={() => setIsOpen(false)}
-          className="w-full mt-4 px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-        >
-          Cancel
-        </button>
       </div>
     </div>
   )

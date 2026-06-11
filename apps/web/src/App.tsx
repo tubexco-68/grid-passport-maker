@@ -6,11 +6,15 @@ import { MainCanvas } from './components/canvas/MainCanvas'
 import { PassportProvider, usePassport } from './contexts/PassportContext'
 import { CanvasProvider } from './contexts/CanvasContext'
 import { AIProvider } from './contexts/AIContext'
+import { CameraCapture } from './components/canvas/CameraCapture'
+import { ExportModal } from './components/export/ExportModal'
 import { PASSPORT_COUNTRIES } from '@grid-passport-maker/passport-core'
 import './App.css'
 
 function AppContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [isExportOpen, setIsExportOpen] = useState(false)
+  const [isCameraOpen, setIsCameraOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
   const {
@@ -39,17 +43,16 @@ function AppContent() {
     e.target.value = ''
   }, [addPhoto, toast])
 
-  const handleExport = useCallback(async () => {
-    setExporting(true)
-    try {
-      await new Promise(r => setTimeout(r, 1200))
-      toast({ title: 'Exported', description: 'PDF ready for download' })
-    } catch {
-      toast({ title: 'Export failed', description: 'Try again', variant: 'destructive' })
-    } finally {
-      setExporting(false)
-    }
-  }, [setExporting, toast])
+  const handleCameraCapture = useCallback((dataUrl: string) => {
+    const blob = dataURLToBlob(dataUrl)
+    const file = new File([blob], `camera-${Date.now()}.png`, { type: 'image/png' })
+    addPhoto({ id: Date.now().toString(), dataUrl, file })
+    toast({ title: 'Photo captured', description: 'From camera' })
+  }, [addPhoto, toast])
+
+  const handleExport = useCallback(() => {
+    setIsExportOpen(true)
+  }, [])
 
 
 
@@ -75,7 +78,10 @@ function AppContent() {
         />
 
         <main className="flex-1 overflow-hidden relative flex flex-col">
-          <MainCanvas />
+          <MainCanvas
+            onCameraOpen={() => setIsCameraOpen(true)}
+            onAddPhoto={handleFilePick}
+          />
         </main>
       </div>
 
@@ -91,8 +97,31 @@ function AppContent() {
       )}
 
       <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFileChange} />
+
+      {isCameraOpen && (
+        <CameraCapture
+          onCapture={handleCameraCapture}
+          onClose={() => setIsCameraOpen(false)}
+        />
+      )}
+
+      {isExportOpen && (
+        <ExportModal
+          isOpen={isExportOpen}
+          onClose={() => setIsExportOpen(false)}
+        />
+      )}
     </div>
   )
+}
+
+function dataURLToBlob(dataUrl: string): Blob {
+  const parts = dataUrl.split(',')
+  const mime = parts[0].match(/:(.*?);/)![1]
+  const bytes = atob(parts[1])
+  const arr = new Uint8Array(bytes.length)
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i)
+  return new Blob([arr], { type: mime })
 }
 
 function App() {
