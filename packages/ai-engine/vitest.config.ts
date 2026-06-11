@@ -4,9 +4,7 @@ import path from 'path'
 export default defineConfig({
   resolve: {
     alias: {
-      '@mediapipe/face_detection': path.resolve(__dirname, 'src/__mocks__/mediapipe.ts'),
-      '@mediapipe/face_mesh': path.resolve(__dirname, 'src/__mocks__/mediapipe.ts'),
-      '@mediapipe/camera_utils': path.resolve(__dirname, 'src/__mocks__/mediapipe.ts'),
+      '@mediapipe/tasks-vision': path.resolve(__dirname, 'src/__mocks__/mediapipe.ts'),
     },
   },
   test: {

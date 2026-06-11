@@ -1,24 +1,3 @@
-declare module '@mediapipe/face_detection' {
-  export class FaceDetection {
-    constructor(opts: { locateFile: (file: string) => string })
-    onResults(cb: (results: any[]) => void): void
-    send(inputs: { image: HTMLImageElement }): void
-  }
-}
-
-declare module '@mediapipe/face_mesh' {
-  export class FaceMesh {
-    constructor(opts: { locateFile: (file: string) => string })
-  }
-}
-
-declare module '@mediapipe/camera_utils' {
-  export class Camera {
-    constructor(element: HTMLVideoElement, opts: { onFrame: () => void })
-    start(): void
-  }
-}
-
 declare module 'onnxruntime-web' {
   export class InferenceSession {
     loadModel(path: string): Promise<void>

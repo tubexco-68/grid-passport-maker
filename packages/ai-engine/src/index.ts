@@ -11,6 +11,13 @@ export interface FaceResult {
   time: number
 }
 
+const FACE_DETECTION_MODEL =
+  'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite'
+const FACE_LANDMARKER_MODEL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task'
+const WASM_BASE =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+
 export interface BackgroundRemovalResult {
   mask: ImageData
   processingTime: number
@@ -68,25 +75,36 @@ export interface ComplianceChecker {
 
 class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
   private detector: any = null
-  private faceMesh: any = null
+  private landmarker: any = null
+  private loaded = false
 
   async load(): Promise<void> {
+    if (this.loaded) return
     try {
-      const faceDetection = await import('@mediapipe/face_detection')
-      const faceMesh = await import('@mediapipe/face_mesh')
-      const camera = await import('@mediapipe/camera_utils')
+      const { FaceDetector, FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
 
-      this.detector = new faceDetection.FaceDetection({
-        locateFile: (file) =>
-          `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.0.0/${file}`,
+      const vision = await FilesetResolver.forVisionTasks(WASM_BASE)
+
+      this.detector = await FaceDetector.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: FACE_DETECTION_MODEL,
+          delegate: 'CPU',
+        },
+        runningMode: 'IMAGE',
+        minDetectionConfidence: 0.5,
       })
 
-      this.faceMesh = new faceMesh.FaceMesh({
-        locateFile: (file) =>
-          `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.0.0/${file}`,
+      this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: FACE_LANDMARKER_MODEL,
+          delegate: 'CPU',
+        },
+        runningMode: 'IMAGE',
+        minFaceDetectionConfidence: 0.5,
       })
 
-      console.log('MediaPipe face detection and mesh models loaded')
+      this.loaded = true
+      console.log('MediaPipe face detection and landmark models loaded')
     } catch (error) {
       console.error('Failed to load MediaPipe models:', error)
       throw error
@@ -96,38 +114,51 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
   async detect(
     imageElement: HTMLImageElement | HTMLVideoElement
   ): Promise<FaceResult[]> {
-    if (!this.detector || !this.faceMesh) {
-      throw new Error('Face detection models not loaded')
+    if (!this.detector) {
+      throw new Error('Face detection model not loaded')
     }
 
-    return new Promise((resolve, reject) => {
-      try {
-        this.detector.onResults((results: any[]) => {
-          resolve(
-            results.map((result: any) => {
-              const face = result.detections[0]
-              return {
-                box: {
-                  x: face.boundingBox.xMin,
-                  y: face.boundingBox.yMin,
-                  width: face.boundingBox.width,
-                  height: face.boundingBox.height,
-                },
-                score: face.score[0],
-                landmarks: face.keypoints.map((pt: any) => ({
-                  x: pt.x,
-                  y: pt.y,
-                })),
-                time: performance.now(),
-              }
-            })
-          )
-        })
-        this.detector.send({ image: imageElement })
-      } catch (error) {
-        reject(error)
+    try {
+      const result = this.detector.detect(imageElement)
+      if (!result || !result.detections || result.detections.length === 0) {
+        return []
       }
-    })
+
+      let landmarkResults: any = null
+      if (this.landmarker) {
+        try {
+          landmarkResults = this.landmarker.detect(imageElement)
+        } catch {}
+      }
+
+      return result.detections.map((detection: any, i: number) => {
+        const box = detection.boundingBox || { originX: 0, originY: 0, width: 0, height: 0 }
+        const category = detection.categories?.[0] || { score: 0 }
+        const keypoints = detection.keypoints || []
+        const lmPoints = keypoints.map((pt: any) => ({ x: pt.x, y: pt.y }))
+
+        if (landmarkResults?.faceLandmarks?.[i]) {
+          for (const lm of landmarkResults.faceLandmarks[i]) {
+            lmPoints.push({ x: lm.x, y: lm.y })
+          }
+        }
+
+        return {
+          box: {
+            x: box.originX,
+            y: box.originY,
+            width: box.width,
+            height: box.height,
+          },
+          score: category.score,
+          landmarks: lmPoints,
+          time: performance.now(),
+        }
+      })
+    } catch (error) {
+      console.error('Face detection failed:', error)
+      return []
+    }
   }
 
   estimateHeadPose(landmarks: Point[]): { roll: number; pitch: number; yaw: number } {
