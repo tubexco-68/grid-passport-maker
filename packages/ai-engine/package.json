@@ -1,0 +1,24 @@
+{
+  "name": "@grid-passport-maker/ai-engine",
+  "version": "1.0.0",
+  "description": "AI engines for face detection, background removal, and enhancement",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["ai", "face-detection", "background-removal", "enhancement"],
+  "author": "Grid Passport Maker AI",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^2.1.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^8.57.1",
+    "onnxruntime-web": "^1.20.0"
+  }
+}

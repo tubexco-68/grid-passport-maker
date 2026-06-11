@@ -1,0 +1,31 @@
+{
+  "name": "grid-passport-maker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"pnpm dev:web\" \"pnpm dev:desktop\"",
+    "dev:web": "pnpm --filter web dev",
+    "dev:desktop": "pnpm --filter desktop dev",
+    "build:web": "pnpm --filter web build",
+    "build:desktop": "pnpm --filter desktop build",
+    "build": "pnpm build:web && pnpm build:desktop",
+    "build:win": "pnpm build:web && pnpm --filter desktop build:win",
+    "build:mac": "pnpm build:web && pnpm --filter desktop build:mac",
+    "build:linux": "pnpm build:web && pnpm --filter desktop build:linux",
+    "test": "pnpm test:web && pnpm test:desktop",
+    "test:web": "pnpm --filter web test",
+    "test:desktop": "pnpm --filter desktop test",
+    "lint": "pnpm lint:web && pnpm lint:desktop",
+    "lint:web": "pnpm --filter web lint",
+    "lint:desktop": "pnpm --filter desktop lint",
+    "typecheck": "pnpm typecheck:web && pnpm typecheck:desktop",
+    "typecheck:web": "pnpm --filter web typecheck",
+    "typecheck:desktop": "pnpm --filter desktop typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  },
+  "pnpm": {
+    "overrides": {}
+  }
+}
