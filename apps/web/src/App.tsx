@@ -48,6 +48,7 @@ function AppContent() {
 
   const handleCameraCapture = useCallback((dataUrl: string) => {
     setPendingPhotoDataUrl(dataUrl)
+    setIsCameraOpen(false)
     setIsCropOpen(true)
   }, [])
 

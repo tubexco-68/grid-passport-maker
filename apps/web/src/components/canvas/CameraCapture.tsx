@@ -261,9 +261,8 @@ export function CameraCapture({ onCapture, onClose }: CameraCaptureProps) {
   const accept = useCallback(() => {
     if (capturedDataUrl) {
       onCapture(capturedDataUrl)
-      onClose()
     }
-  }, [capturedDataUrl, onCapture, onClose])
+  }, [capturedDataUrl, onCapture])
 
   useEffect(() => {
     if (cameraState !== 'live') return

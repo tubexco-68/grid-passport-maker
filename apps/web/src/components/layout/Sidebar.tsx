@@ -1,9 +1,14 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/Card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select'
 import { Toggle } from '../ui/Toggle'
 import { Button } from '../ui/Button'
+import { useToast } from '../ui/toast'
+import { useFaceDetection, useBackgroundRemoval, useEnhancement, useComplianceCheck } from '../../hooks/useAI'
+import { usePassport } from '../../contexts/PassportContext'
+import { useAI } from '../../contexts/AIContext'
+import type { FaceResult } from '@grid-passport-maker/ai-engine'
 
 interface PassportCountry {
   country: string
@@ -48,6 +53,126 @@ export function Sidebar({
   selectedResolution, selectedPaperSize
 }: SidebarProps) {
   const selectedGrid = gridOptions.find(o => o.value === selectedGridSize)
+  const { toast } = useToast()
+  const { photos, addPhoto } = usePassport()
+  const { isDetecting, isRemovingBackground, isEnhancing, isProcessing } = useAI()
+  const { detectFaces, ensureLoaded } = useFaceDetection()
+  const { removeBackground } = useBackgroundRemoval()
+  const { enhance } = useEnhancement()
+  const { check } = useComplianceCheck()
+
+  const dataUrlToImage = useCallback((dataUrl: string): Promise<HTMLImageElement> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = reject
+      img.src = dataUrl
+    })
+  }, [])
+
+  const imageDataToDataUrl = useCallback((imageData: ImageData): string => {
+    const canvas = document.createElement('canvas')
+    canvas.width = imageData.width
+    canvas.height = imageData.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Failed to create 2D context')
+    ctx.putImageData(imageData, 0, 0)
+    return canvas.toDataURL('image/png')
+  }, [])
+
+  const handleDetectFaces = useCallback(async () => {
+    if (photos.length === 0) {
+      toast({ title: 'No photos', description: 'Add photos first', variant: 'destructive' })
+      return
+    }
+    await ensureLoaded()
+    let detected = 0
+    for (const photo of photos) {
+      try {
+        const img = await dataUrlToImage(photo.dataUrl)
+        const faces = await detectFaces(img)
+        if (faces && faces.length > 0) detected++
+      } catch {}
+    }
+    toast({
+      title: 'Face Detection',
+      description: `Detected faces in ${detected}/${photos.length} photos`,
+      variant: detected === photos.length ? 'default' : 'destructive',
+    })
+  }, [photos, ensureLoaded, dataUrlToImage, detectFaces, toast])
+
+  const handleRemoveBackground = useCallback(async () => {
+    if (photos.length === 0) {
+      toast({ title: 'No photos', description: 'Add photos first', variant: 'destructive' })
+      return
+    }
+    let processed = 0
+    for (const photo of photos) {
+      try {
+        const img = await dataUrlToImage(photo.dataUrl)
+        const mask = await removeBackground(img)
+        const dataUrl = imageDataToDataUrl(mask)
+        addPhoto({ id: Date.now().toString() + '-' + processed, dataUrl, file: new File([dataUrl], 'bg-removed.png', { type: 'image/png' }) })
+        processed++
+      } catch {}
+    }
+    toast({
+      title: 'Background Removal',
+      description: `Processed ${processed}/${photos.length} photos`,
+    })
+  }, [photos, dataUrlToImage, removeBackground, imageDataToDataUrl, addPhoto, toast])
+
+  const handleAutoEnhance = useCallback(async () => {
+    if (photos.length === 0) {
+      toast({ title: 'No photos', description: 'Add photos first', variant: 'destructive' })
+      return
+    }
+    let processed = 0
+    for (const photo of photos) {
+      try {
+        const img = await dataUrlToImage(photo.dataUrl)
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('No context')
+        ctx.drawImage(img, 0, 0)
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        const enhanced = enhance(imageData, { brightness: 10, contrast: 10, saturation: 5, denoise: true })
+        const dataUrl = imageDataToDataUrl(enhanced)
+        addPhoto({ id: Date.now().toString() + '-' + processed, dataUrl, file: new File([dataUrl], 'enhanced.png', { type: 'image/png' }) })
+        processed++
+      } catch {}
+    }
+    toast({
+      title: 'Auto-Enhance',
+      description: `Enhanced ${processed}/${photos.length} photos`,
+    })
+  }, [photos, dataUrlToImage, enhance, imageDataToDataUrl, addPhoto, toast])
+
+  const handleCheckCompliance = useCallback(async () => {
+    if (photos.length === 0) {
+      toast({ title: 'No photos', description: 'Add photos first', variant: 'destructive' })
+      return
+    }
+    await ensureLoaded()
+    let passed = 0
+    for (const photo of photos) {
+      try {
+        const img = await dataUrlToImage(photo.dataUrl)
+        const faces = await detectFaces(img)
+        if (faces && faces.length > 0) {
+          const result = await check(img, faces[0])
+          if (result?.overallPass) passed++
+        }
+      } catch {}
+    }
+    toast({
+      title: 'Compliance Check',
+      description: `${passed}/${photos.length} photos passed`,
+      variant: passed === photos.length ? 'default' : 'destructive',
+    })
+  }, [photos, ensureLoaded, dataUrlToImage, detectFaces, check, toast])
 
   return (
     <>
@@ -266,29 +391,29 @@ export function Sidebar({
                 <CardDescription>Auto-enhancement & validation</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button className="w-full" variant="outline" size="sm">
+                <Button className="w-full" variant="outline" size="sm" onClick={handleDetectFaces} disabled={isDetecting || photos.length === 0}>
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  Detect Faces
+                  {isDetecting ? 'Detecting...' : 'Detect Faces'}
                 </Button>
-                <Button className="w-full" variant="outline" size="sm">
+                <Button className="w-full" variant="outline" size="sm" onClick={handleRemoveBackground} disabled={isRemovingBackground || photos.length === 0}>
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                   </svg>
-                  Remove Background
+                  {isRemovingBackground ? 'Removing...' : 'Remove Background'}
                 </Button>
-                <Button className="w-full" variant="outline" size="sm">
+                <Button className="w-full" variant="outline" size="sm" onClick={handleAutoEnhance} disabled={isEnhancing || photos.length === 0}>
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
-                  Auto-Enhance
+                  {isEnhancing ? 'Enhancing...' : 'Auto-Enhance'}
                 </Button>
-                <Button className="w-full" variant="outline" size="sm">
+                <Button className="w-full" variant="outline" size="sm" onClick={handleCheckCompliance} disabled={isProcessing || photos.length === 0}>
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  Check Compliance
+                  {isProcessing ? 'Checking...' : 'Check Compliance'}
                 </Button>
               </CardContent>
             </Card>
