@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell, dialog } from 'electron'
 import { join } from 'path'
-import { format } from 'date-fns'
+import { writeFileSync } from 'fs'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -33,7 +33,7 @@ function createWindow() {
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    require('electron').shell.openExternal(url)
+    shell.openExternal(url)
     return { action: 'deny' }
   })
 }
@@ -54,21 +54,26 @@ app.on('window-all-closed', () => {
   }
 })
 
-ipcMain.handle('print-pdf', async (_, data) => {
+ipcMain.handle('print-pdf', async (_event, dataUrl?: string) => {
   if (!mainWindow) throw new Error('Main window not found')
 
-  const pdfPath = join(app.getPath('temp'), `passport-grid-${format(new Date(), 'yyyy-MM-dd-HHmmss')}.pdf`)
-  await mainWindow.webContents.printToPDF({ margin: '0px' }, (error, pdfBuffer) => {
-    if (error) throw error
-    require('fs').writeFileSync(pdfPath, pdfBuffer)
-    return pdfPath
+  const pdfBuffer = await mainWindow.webContents.printToPDF({ margins: { marginType: 'none' } })
+
+  const { filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save PDF',
+    defaultPath: `passport-grid-${Date.now()}.pdf`,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
   })
 
-  return pdfPath
+  if (filePath) {
+    writeFileSync(filePath, pdfBuffer)
+    return filePath
+  }
+
+  return null
 })
 
-ipcMain.handle('save-file', async (_, fileName, data) => {
-  const dialog = require('electron').dialog
+ipcMain.handle('save-file', async (_event, fileName: string, data: string) => {
   const result = await dialog.showSaveDialog(mainWindow!, {
     title: 'Save Passport Grid',
     defaultPath: fileName,
@@ -79,8 +84,8 @@ ipcMain.handle('save-file', async (_, fileName, data) => {
     ]
   })
 
-  if (!result.canceled) {
-    require('fs').writeFileSync(result.filePath, data)
+  if (!result.canceled && result.filePath) {
+    writeFileSync(result.filePath, data)
     return result.filePath
   }
 

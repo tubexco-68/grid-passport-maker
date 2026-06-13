@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateGrid, findPassportSize, getPassportSize, GRID_OPTIONS, PASSPORT_SIZES } from '../index'
+import { calculateGrid, findPassportSize, getPassportSize, getPaperSize, GRID_OPTIONS, PASSPORT_SIZES, PAPER_SIZES, PAPER_3x5, PAPER_4x6, PAPER_A4 } from '../index'
 
 describe('calculateGrid', () => {
   const passportWidth = 413
@@ -128,5 +128,73 @@ describe('GRID_OPTIONS', () => {
     expect(GRID_OPTIONS[9].rows).toBe(3)
     expect(GRID_OPTIONS[12].cols).toBe(3)
     expect(GRID_OPTIONS[12].rows).toBe(4)
+  })
+})
+
+describe('calculateGrid with orientation', () => {
+  const passportWidth = 413
+  const passportHeight = 531
+
+  it('positions differ when paper dimensions are swapped (landscape)', () => {
+    const portrait = calculateGrid(passportWidth, passportHeight, 4, 900, 1500, 10)
+    const landscape = calculateGrid(passportWidth, passportHeight, 4, 1500, 900, 10)
+    expect(portrait).not.toBeNull()
+    expect(landscape).not.toBeNull()
+    expect(portrait!.positions[0].x).not.toBe(landscape!.positions[0].x)
+    expect(portrait!.positions[0].y).not.toBe(landscape!.positions[0].y)
+    expect(portrait!.paperWidth).toBe(900)
+    expect(portrait!.paperHeight).toBe(1500)
+    expect(landscape!.paperWidth).toBe(1500)
+    expect(landscape!.paperHeight).toBe(900)
+  })
+})
+
+describe('PAPER_SIZES', () => {
+  it('has 3x5, 4x6, and A4', () => {
+    expect(Object.keys(PAPER_SIZES)).toEqual(['3x5', '4x6', 'A4'])
+  })
+
+  it('3x5 has correct dimensions at 300dpi', () => {
+    const p = PAPER_SIZES['3x5']
+    expect(p.px300.width).toBe(900)
+    expect(p.px300.height).toBe(1500)
+    expect(p.inches.width).toBe(3)
+    expect(p.inches.height).toBe(5)
+  })
+
+  it('4x6 has correct dimensions at 300dpi', () => {
+    const p = PAPER_SIZES['4x6']
+    expect(p.px300.width).toBe(1200)
+    expect(p.px300.height).toBe(1800)
+  })
+
+  it('A4 has correct dimensions at 300dpi', () => {
+    const p = PAPER_SIZES['A4']
+    expect(p.px300.width).toBe(2480)
+    expect(p.px300.height).toBe(3508)
+  })
+})
+
+describe('getPaperSize', () => {
+  it('returns 3x5 300dpi dimensions', () => {
+    const dim = getPaperSize('3x5', '300')
+    expect(dim.width).toBe(900)
+    expect(dim.height).toBe(1500)
+  })
+
+  it('returns 4x6 600dpi dimensions', () => {
+    const dim = getPaperSize('4x6', '600')
+    expect(dim.width).toBe(2400)
+    expect(dim.height).toBe(3600)
+  })
+
+  it('defaults to 300dpi', () => {
+    const dim = getPaperSize('A4')
+    expect(dim.width).toBe(2480)
+    expect(dim.height).toBe(3508)
+  })
+
+  it('throws for unknown paper size', () => {
+    expect(() => getPaperSize('unknown')).toThrow()
   })
 })

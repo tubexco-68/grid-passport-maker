@@ -18,11 +18,14 @@ test.describe('Export flow', () => {
     await expect(page.getByText('Export Passport Grid')).toBeVisible()
   })
 
-  test('export modal has PNG and JPG options', async ({ page }) => {
+  test('export modal has all export options', async ({ page }) => {
     await page.getByRole('button', { name: 'Export PDF' }).click()
 
-    await expect(page.getByText('Export PNG')).toBeVisible()
-    await expect(page.getByText('Export JPG')).toBeVisible()
+    await expect(page.getByText('PNG')).toBeVisible()
+    await expect(page.getByText('JPG')).toBeVisible()
+    await expect(page.getByText('PDF')).toBeVisible()
+    await expect(page.getByText('Print')).toBeVisible()
+    await expect(page.getByText('paper dimensions')).toBeVisible()
   })
 
   test('closes export modal on X button', async ({ page }) => {

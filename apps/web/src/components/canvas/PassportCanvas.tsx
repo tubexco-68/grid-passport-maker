@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { fabric } from 'fabric'
-import { useCanvas } from '../../contexts/CanvasContext'
+import { useCanvasStore } from '../../stores/canvasStore'
 
 interface PassportCanvasProps {
   className?: string
@@ -10,7 +10,7 @@ export function PassportCanvas({ className }: PassportCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null)
-  const { setCanvas, addObject, removeObject, setSelectedObject } = useCanvas()
+  const { setCanvas, addObject, removeObject, setSelectedObject } = useCanvasStore()
 
   useEffect(() => {
     if (!containerRef.current) return

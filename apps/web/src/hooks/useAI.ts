@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { useAI } from '../contexts/AIContext'
+import { useAIStore } from '../stores/aiStore'
 import {
   createFaceDetectionEngine,
   createBackgroundRemovalEngine,
@@ -26,7 +26,7 @@ export function useFaceDetection() {
     setComplianceScore,
     setComplianceResult,
     reset,
-  } = useAI()
+  } = useAIStore()
   const loadedRef = useRef(false)
 
   const ensureLoaded = useCallback(async () => {
@@ -94,7 +94,7 @@ export function useFaceDetection() {
 }
 
 export function useBackgroundRemoval() {
-  const { setRemovingBackground } = useAI()
+  const { setRemovingBackground } = useAIStore()
   const loadedRef = useRef(false)
 
   const removeBackground = useCallback(
@@ -121,7 +121,7 @@ export function useBackgroundRemoval() {
 }
 
 export function useEnhancement() {
-  const { setEnhancing } = useAI()
+  const { setEnhancing } = useAIStore()
 
   const enhance = useCallback(
     (
@@ -148,7 +148,7 @@ export function useEnhancement() {
 }
 
 export function useComplianceCheck() {
-  const { setProcessing, setComplianceScore, setComplianceResult } = useAI()
+  const { setProcessing, setComplianceScore, setComplianceResult } = useAIStore()
 
   const check = useCallback(
     async (

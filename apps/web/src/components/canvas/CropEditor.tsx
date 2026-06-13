@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { usePassport } from '../../contexts/PassportContext'
+import { usePassportStore } from '../../stores/passportStore'
 
 interface CropEditorProps {
   photoId?: string | null
@@ -15,7 +15,7 @@ const INITIAL_CROP_W = 200
 const INITIAL_CROP_H = 250
 
 export function CropEditor({ photoId, dataUrl: propDataUrl, isOpen, onClose, onApply }: CropEditorProps) {
-  const { photos } = usePassport()
+  const { photos } = usePassportStore()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)

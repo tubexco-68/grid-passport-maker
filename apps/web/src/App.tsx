@@ -3,9 +3,7 @@ import { ToastProvider, useToast } from './components/ui/toast'
 import { Header } from './components/layout/Header'
 import { Sidebar } from './components/layout/Sidebar'
 import { MainCanvas } from './components/canvas/MainCanvas'
-import { PassportProvider, usePassport } from './contexts/PassportContext'
-import { CanvasProvider } from './contexts/CanvasContext'
-import { AIProvider } from './contexts/AIContext'
+import { usePassportStore } from './stores/passportStore'
 import { CameraCapture } from './components/canvas/CameraCapture'
 import { CropEditor } from './components/canvas/CropEditor'
 import { ExportModal } from './components/export/ExportModal'
@@ -24,7 +22,7 @@ function AppContent() {
     setCountry, setGridSize, setOrientation, setResolution, setPaperSize,
     addPhoto, removePhoto, setExporting, photos,
     country, gridSize, orientation, resolution, paperSize
-  } = usePassport()
+  } = usePassportStore()
 
   const handleFilePick = useCallback(() => {
     fileInputRef.current?.click()
@@ -152,13 +150,7 @@ function dataURLToBlob(dataUrl: string): Blob {
 function App() {
   return (
     <ToastProvider>
-      <PassportProvider>
-        <CanvasProvider>
-          <AIProvider>
-            <AppContent />
-          </AIProvider>
-        </CanvasProvider>
-      </PassportProvider>
+      <AppContent />
     </ToastProvider>
   )
 }

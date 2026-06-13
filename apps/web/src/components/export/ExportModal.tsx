@@ -1,7 +1,15 @@
-import { useRef, useState } from 'react'
-import { useCanvas } from '../../contexts/CanvasContext'
-import { usePassport } from '../../contexts/PassportContext'
-import { useAI } from '../../contexts/AIContext'
+import { useState } from 'react'
+import { jsPDF } from 'jspdf'
+import { useCanvasStore } from '../../stores/canvasStore'
+import { usePassportStore } from '../../stores/passportStore'
+import { useAIStore } from '../../stores/aiStore'
+import { getPaperSize } from '@grid-passport-maker/passport-core'
+
+const PAPER_MM: Record<string, { w: number; h: number }> = {
+  '3x5': { w: 76.2, h: 127 },
+  '4x6': { w: 101.6, h: 152.4 },
+  'A4': { w: 210, h: 297 },
+}
 
 interface ExportModalProps {
   isOpen: boolean
@@ -9,24 +17,116 @@ interface ExportModalProps {
 }
 
 export function ExportModal({ isOpen, onClose }: ExportModalProps) {
-  const { exportCanvas } = useCanvas()
-  const { country, gridSize, paperSize, setExporting } = usePassport()
-  const { complianceScore, faceCount } = useAI()
+  const { exportCanvas } = useCanvasStore()
+  const { country, gridSize, paperSize, orientation, resolution, setExporting } = usePassportStore()
+  const { complianceScore, faceCount } = useAIStore()
   const [exporting, setLocalExporting] = useState(false)
 
-  const handleExport = async (format: 'png' | 'jpg') => {
+  const handleExportImage = async (format: 'png' | 'jpg') => {
     setLocalExporting(true)
     setExporting(true)
     try {
       const dataUrl = await exportCanvas()
-
+      const ext = format === 'jpg' ? 'jpg' : 'png'
       const link = document.createElement('a')
-      link.download = `passport-grid-${country}-${paperSize}-${Date.now()}.${format}`
+      link.download = `passport-grid-${country}-${paperSize}-${Date.now()}.${ext}`
       link.href = dataUrl
       link.click()
       onClose()
     } catch (error) {
       console.error('Export failed:', error)
+    } finally {
+      setLocalExporting(false)
+      setExporting(false)
+    }
+  }
+
+  const handlePrint = async () => {
+    setLocalExporting(true)
+    setExporting(true)
+    try {
+      const dataUrl = await exportCanvas()
+      const win = window.open('', '_blank')
+      if (!win) {
+        const link = document.createElement('a')
+        link.download = `passport-grid-${country}-${paperSize}-${Date.now()}.png`
+        link.href = dataUrl
+        link.click()
+        return
+      }
+      win.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Print Passport Grid</title>
+          <style>
+            @page { margin: 0; size: auto; }
+            body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #fff; }
+            img { max-width: 100%; max-height: 100vh; object-fit: contain; }
+            @media print {
+              body { margin: 0; }
+              img { max-width: 100%; max-height: 100vh; }
+            }
+          </style>
+        </head>
+        <body>
+          <img src="${dataUrl}" onload="window.print(); window.close()" />
+        </body>
+        </html>
+      `)
+      win.document.close()
+      onClose()
+    } catch (error) {
+      console.error('Print failed:', error)
+    } finally {
+      setLocalExporting(false)
+      setExporting(false)
+    }
+  }
+
+  const handleExportPDF = async () => {
+    setLocalExporting(true)
+    setExporting(true)
+    try {
+      const dataUrl = await exportCanvas()
+      const img = new Image()
+      img.src = dataUrl
+      await new Promise((resolve, reject) => {
+        img.onload = resolve
+        img.onerror = reject
+      })
+
+      let pw = PAPER_MM[paperSize]?.w || 76.2
+      let ph = PAPER_MM[paperSize]?.h || 127
+      if (orientation === 'landscape') {
+        ;[pw, ph] = [ph, pw]
+      }
+
+      const unit = 'mm'
+      const pdf = new jsPDF({
+        orientation: orientation === 'landscape' ? 'landscape' : 'portrait',
+        unit,
+        format: [pw, ph],
+      })
+
+      const imgAspect = img.width / img.height
+      const pageAspect = pw / ph
+      let imgW: number, imgH: number
+      if (imgAspect > pageAspect) {
+        imgW = pw
+        imgH = pw / imgAspect
+      } else {
+        imgH = ph
+        imgW = ph * imgAspect
+      }
+      const x = (pw - imgW) / 2
+      const y = (ph - imgH) / 2
+
+      pdf.addImage(dataUrl, 'PNG', x, y, imgW, imgH)
+      pdf.save(`passport-grid-${country}-${paperSize}-${Date.now()}.pdf`)
+      onClose()
+    } catch (error) {
+      console.error('PDF export failed:', error)
     } finally {
       setLocalExporting(false)
       setExporting(false)
@@ -58,7 +158,11 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-gray-600">Paper:</span>
-            <span className="font-medium text-gray-900">{paperSize}</span>
+            <span className="font-medium text-gray-900">{paperSize} ({orientation})</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Resolution:</span>
+            <span className="font-medium text-gray-900">{resolution} DPI</span>
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-gray-600">Faces detected:</span>
@@ -70,22 +174,39 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-4 gap-2">
           <button
-            onClick={() => handleExport('png')}
+            onClick={() => handleExportImage('png')}
             disabled={exporting}
-            className="px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium"
+            className="px-2 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium"
           >
-            {exporting ? 'Exporting...' : 'Export PNG'}
+            {exporting ? '...' : 'PNG'}
           </button>
           <button
-            onClick={() => handleExport('jpg')}
+            onClick={() => handleExportImage('jpg')}
             disabled={exporting}
-            className="px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 transition-colors text-sm font-medium"
+            className="px-2 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 transition-colors text-sm font-medium"
           >
-            {exporting ? 'Exporting...' : 'Export JPG'}
+            {exporting ? '...' : 'JPG'}
+          </button>
+          <button
+            onClick={handleExportPDF}
+            disabled={exporting}
+            className="px-2 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors text-sm font-medium"
+          >
+            {exporting ? '...' : 'PDF'}
+          </button>
+          <button
+            onClick={handlePrint}
+            disabled={exporting}
+            className="px-2 py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50 transition-colors text-sm font-medium"
+          >
+            {exporting ? '...' : 'Print'}
           </button>
         </div>
+        <p className="text-xs text-gray-400 text-center mt-3">
+          PDF & Print are sized for actual paper dimensions
+        </p>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import React from 'react'
 import { fabric } from 'fabric'
-import { useCanvas } from '../../contexts/CanvasContext'
+import { useCanvasStore } from '../../stores/canvasStore'
 
 interface PassportSlotProps {
   id: string

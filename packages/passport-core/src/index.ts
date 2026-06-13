@@ -142,6 +142,35 @@ export const PAPER_3x5: PaperSize = {
   px600: { width: 1800, height: 3000 }
 }
 
+export const PAPER_4x6: PaperSize = {
+  inches: { width: 4, height: 6 },
+  mm: { width: 101.6, height: 152.4 },
+  px300: { width: 1200, height: 1800 },
+  px600: { width: 2400, height: 3600 }
+}
+
+export const PAPER_A4: PaperSize = {
+  inches: { width: 8.27, height: 11.69 },
+  mm: { width: 210, height: 297 },
+  px300: { width: 2480, height: 3508 },
+  px600: { width: 4960, height: 7016 }
+}
+
+export const PAPER_SIZES = {
+  '3x5': PAPER_3x5,
+  '4x6': PAPER_4x6,
+  'A4': PAPER_A4,
+} as const
+
+export function getPaperSize(key: string, resolution: '300' | '600' = '300'): { width: number; height: number } {
+  const paper = (PAPER_SIZES as any)[key]
+  if (!paper) throw new Error(`Paper size not found: ${key}`)
+  const px = resolution === '600' ? paper.px600 : paper.px300
+  return { width: px.width, height: px.height }
+}
+
+export type PaperSizeKey = keyof typeof PAPER_SIZES
+
 export interface GridPosition {
   col: number
   row: number

@@ -1,5 +1,5 @@
 import { Button } from '../ui/Button'
-import { usePassport } from '../../contexts/PassportContext'
+import { usePassportStore } from '../../stores/passportStore'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -7,7 +7,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick, onExport }: HeaderProps) {
-  const { photos, isExporting } = usePassport()
+  const { photos, isExporting } = usePassportStore()
 
   return (
     <header className="bg-white border-b border-gray-200 px-4 py-3 shadow-sm">

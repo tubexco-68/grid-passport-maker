@@ -2,12 +2,13 @@ import { useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/Card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select'
+import { Slider } from '../ui/Slider'
 import { Toggle } from '../ui/Toggle'
 import { Button } from '../ui/Button'
 import { useToast } from '../ui/toast'
 import { useFaceDetection, useBackgroundRemoval, useEnhancement, useComplianceCheck } from '../../hooks/useAI'
-import { usePassport } from '../../contexts/PassportContext'
-import { useAI } from '../../contexts/AIContext'
+import { usePassportStore } from '../../stores/passportStore'
+import { useAIStore } from '../../stores/aiStore'
 import type { FaceResult } from '@grid-passport-maker/ai-engine'
 
 interface PassportCountry {
@@ -54,8 +55,9 @@ export function Sidebar({
 }: SidebarProps) {
   const selectedGrid = gridOptions.find(o => o.value === selectedGridSize)
   const { toast } = useToast()
-  const { photos, addPhoto } = usePassport()
-  const { isDetecting, isRemovingBackground, isEnhancing, isProcessing } = useAI()
+  const { photos, addPhoto } = usePassportStore()
+  const { isDetecting, isRemovingBackground, isEnhancing, isProcessing } = useAIStore()
+  const [enhanceParams, setEnhanceParams] = useState({ brightness: 0, contrast: 0, saturation: 0, denoise: false })
   const { detectFaces, ensureLoaded } = useFaceDetection()
   const { removeBackground } = useBackgroundRemoval()
   const { enhance } = useEnhancement()
@@ -127,6 +129,10 @@ export function Sidebar({
       toast({ title: 'No photos', description: 'Add photos first', variant: 'destructive' })
       return
     }
+    if (enhanceParams.brightness === 0 && enhanceParams.contrast === 0 && enhanceParams.saturation === 0 && !enhanceParams.denoise) {
+      toast({ title: 'No adjustments', description: 'Adjust enhancement sliders first', variant: 'destructive' })
+      return
+    }
     let processed = 0
     for (const photo of photos) {
       try {
@@ -138,7 +144,12 @@ export function Sidebar({
         if (!ctx) throw new Error('No context')
         ctx.drawImage(img, 0, 0)
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-        const enhanced = enhance(imageData, { brightness: 10, contrast: 10, saturation: 5, denoise: true })
+        const enhanced = enhance(imageData, {
+          brightness: enhanceParams.brightness,
+          contrast: enhanceParams.contrast,
+          saturation: enhanceParams.saturation / 100,
+          denoise: enhanceParams.denoise,
+        })
         const dataUrl = imageDataToDataUrl(enhanced)
         addPhoto({ id: Date.now().toString() + '-' + processed, dataUrl, file: new File([dataUrl], 'enhanced.png', { type: 'image/png' }) })
         processed++
@@ -148,7 +159,7 @@ export function Sidebar({
       title: 'Auto-Enhance',
       description: `Enhanced ${processed}/${photos.length} photos`,
     })
-  }, [photos, dataUrlToImage, enhance, imageDataToDataUrl, addPhoto, toast])
+  }, [photos, dataUrlToImage, enhance, enhanceParams, imageDataToDataUrl, addPhoto, toast])
 
   const handleCheckCompliance = useCallback(async () => {
     if (photos.length === 0) {
@@ -222,17 +233,19 @@ export function Sidebar({
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">Photo Size</label>
-                  <div className="text-sm text-gray-600 bg-gray-50 px-3 py-2 rounded-md border border-gray-200">
-                    {selectedCountry === 'US' && '51x51mm (2x2") — Square'}
-                    {selectedCountry === 'GB' && '35x45mm — Standard'}
-                    {selectedCountry === 'CA' && '35x45mm — Standard'}
-                    {selectedCountry === 'AU' && '35x45mm — Standard'}
-                    {selectedCountry === 'IN' && '35x45mm — Standard'}
-                    {selectedCountry === 'CN' && '33x48mm — Standard'}
-                    {selectedCountry === 'JP' && '35x45mm — Standard'}
-                    {selectedCountry === 'BR' && '50x70mm — Large'}
-                    {selectedCountry === 'ZA' && '35x45mm — Standard'}
-                    {selectedCountry === 'NG' && '35x45mm — Standard'}
+                  <div className="text-sm text-gray-600 bg-gray-50 px-3 py-2 rounded-md border border-gray-200 capitalize">
+                    {selectedCountry === 'US' && '51×51mm (2×2") — Square'}
+                    {selectedCountry === 'GB' && '35×45mm — Standard'}
+                    {selectedCountry === 'CA' && '35×45mm — Standard'}
+                    {selectedCountry === 'AU' && '35×45mm — Standard'}
+                    {selectedCountry === 'IN' && '35×45mm — Standard'}
+                    {selectedCountry === 'CN' && '33×48mm — Standard'}
+                    {selectedCountry === 'JP' && '35×45mm — Standard'}
+                    {selectedCountry === 'BR' && '50×70mm — Large'}
+                    {selectedCountry === 'ZA' && '35×45mm — Standard'}
+                    {selectedCountry === 'NG' && '35×45mm — Standard'}
+                    {' · '}
+                    {selectedOrientation}
                   </div>
                 </div>
               </CardContent>
@@ -361,13 +374,92 @@ export function Sidebar({
 
             <Card>
               <CardHeader className="pb-3">
+                <CardTitle>Photo Enhancement</CardTitle>
+                <CardDescription>Adjust enhancement parameters</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium text-gray-700">Brightness</label>
+                    <span className="text-xs text-gray-500 w-8 text-right font-mono">{enhanceParams.brightness > 0 ? '+' : ''}{enhanceParams.brightness}</span>
+                  </div>
+                  <Slider
+                    value={[enhanceParams.brightness]}
+                    onValueChange={([v]) => setEnhanceParams(p => ({ ...p, brightness: v }))}
+                    min={-50}
+                    max={50}
+                    step={1}
+                  />
+                  <div className="flex justify-between text-[10px] text-gray-400">
+                    <span>-50</span>
+                    <span>0</span>
+                    <span>+50</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium text-gray-700">Contrast</label>
+                    <span className="text-xs text-gray-500 w-8 text-right font-mono">{enhanceParams.contrast > 0 ? '+' : ''}{enhanceParams.contrast}</span>
+                  </div>
+                  <Slider
+                    value={[enhanceParams.contrast]}
+                    onValueChange={([v]) => setEnhanceParams(p => ({ ...p, contrast: v }))}
+                    min={-50}
+                    max={50}
+                    step={1}
+                  />
+                  <div className="flex justify-between text-[10px] text-gray-400">
+                    <span>-50</span>
+                    <span>0</span>
+                    <span>+50</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium text-gray-700">Saturation</label>
+                    <span className="text-xs text-gray-500 w-8 text-right font-mono">{enhanceParams.saturation > 0 ? '+' : ''}{enhanceParams.saturation}%</span>
+                  </div>
+                  <Slider
+                    value={[enhanceParams.saturation]}
+                    onValueChange={([v]) => setEnhanceParams(p => ({ ...p, saturation: v }))}
+                    min={0}
+                    max={100}
+                    step={1}
+                  />
+                  <div className="flex justify-between text-[10px] text-gray-400">
+                    <span>0%</span>
+                    <span>50%</span>
+                    <span>100%</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="text-sm font-medium text-gray-700">Denoise</label>
+                  <Toggle
+                    pressed={enhanceParams.denoise}
+                    onPressedChange={(pressed) => setEnhanceParams(p => ({ ...p, denoise: pressed }))}
+                  >
+                    {enhanceParams.denoise ? 'On' : 'Off'}
+                  </Toggle>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
                 <CardTitle>Mini Preview</CardTitle>
                 <CardDescription>{selectedPaperSize} paper preview</CardDescription>
               </CardHeader>
               <CardContent>
                 <div
                   className="bg-white border border-gray-300 rounded-lg overflow-hidden"
-                  style={{ aspectRatio: PAPER_SIZES.find(p => p.value === selectedPaperSize)?.aspect || '3/5' }}
+                  style={{
+                    aspectRatio: selectedOrientation === 'landscape'
+                      ? (PAPER_SIZES.find(p => p.value === selectedPaperSize)?.aspect || '3/5').split('/').reverse().join('/')
+                      : (PAPER_SIZES.find(p => p.value === selectedPaperSize)?.aspect || '3/5')
+                  }}
                 >
                   <div className="p-2 h-full">
                     <div className="grid gap-1.5 h-full" style={{

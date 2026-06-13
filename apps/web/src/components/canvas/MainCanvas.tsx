@@ -1,14 +1,8 @@
 import { useRef, useEffect, useCallback } from 'react'
 import { fabric } from 'fabric'
-import { useCanvas } from '../../contexts/CanvasContext'
-import { usePassport } from '../../contexts/PassportContext'
-import { calculateGrid, getPassportSize } from '@grid-passport-maker/passport-core'
-
-const PAPER_DIMS: Record<string, { w: number; h: number }> = {
-  '3x5': { w: 900, h: 1500 },
-  '4x6': { w: 1200, h: 1800 },
-  'A4': { w: 2480, h: 3508 },
-}
+import { useCanvasStore } from '../../stores/canvasStore'
+import { usePassportStore } from '../../stores/passportStore'
+import { calculateGrid, getPassportSize, getPaperSize } from '@grid-passport-maker/passport-core'
 
 interface MainCanvasProps {
   onCameraOpen?: () => void
@@ -18,8 +12,8 @@ interface MainCanvasProps {
 export function MainCanvas({ onCameraOpen, onAddPhoto }: MainCanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null)
   const fabricRef = useRef<fabric.Canvas | null>(null)
-  const { setCanvas, setSelectedObject } = useCanvas()
-  const { country, gridSize, resolution, paperSize, photos, addPhoto } = usePassport()
+  const { setCanvas, setSelectedObject } = useCanvasStore()
+  const { country, gridSize, orientation, resolution, paperSize, photos, addPhoto } = usePassportStore()
 
   useEffect(() => {
     const el = canvasRef.current
@@ -41,13 +35,16 @@ export function MainCanvas({ onCameraOpen, onAddPhoto }: MainCanvasProps) {
     if (!fc) return
     try {
       const size = getPassportSize(country, resolution)
-      const dim = PAPER_DIMS[paperSize] || PAPER_DIMS['3x5']
-      const grid = calculateGrid(size.width, size.height, gridSize, dim.w, dim.h, 10)
+      let dim = getPaperSize(paperSize, resolution)
+      if (orientation === 'landscape') {
+        dim = { width: dim.height, height: dim.width }
+      }
+      const grid = calculateGrid(size.width, size.height, gridSize, dim.width, dim.height, 10)
       if (!grid) return
 
-      const scale = Math.min(700 / dim.w, 1100 / dim.h)
-      const cw = dim.w * scale
-      const ch = dim.h * scale
+      const scale = Math.min(700 / dim.width, 1100 / dim.height)
+      const cw = dim.width * scale
+      const ch = dim.height * scale
       fc.setWidth(cw)
       fc.setHeight(ch)
       fc.clear()
@@ -93,7 +90,7 @@ export function MainCanvas({ onCameraOpen, onAddPhoto }: MainCanvasProps) {
 
       fc.renderAll()
     } catch (e) { console.error('Draw error:', e) }
-  }, [country, gridSize, resolution, paperSize, photos])
+  }, [country, gridSize, orientation, resolution, paperSize, photos])
 
   useEffect(() => { draw() }, [draw])
 
@@ -129,9 +126,12 @@ export function MainCanvas({ onCameraOpen, onAddPhoto }: MainCanvasProps) {
     input.click()
   }, [addPhoto, onAddPhoto])
 
-  const dim = PAPER_DIMS[paperSize] || PAPER_DIMS['3x5']
+  let dim = getPaperSize(paperSize, resolution)
+  if (orientation === 'landscape') {
+    dim = { width: dim.height, height: dim.width }
+  }
   const size = getPassportSize(country, resolution)
-  const grid = calculateGrid(size.width, size.height, gridSize, dim.w, dim.h, 10)
+  const grid = calculateGrid(size.width, size.height, gridSize, dim.width, dim.height, 10)
 
   return (
     <div className="h-full flex flex-col bg-gray-100">
