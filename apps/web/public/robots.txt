@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://grid-passport-maker.vercel.app/sitemap.xml

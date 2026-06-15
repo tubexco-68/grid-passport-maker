@@ -1,0 +1,40 @@
+{
+  "app.title": "Grid Passport Maker AI",
+  "app.tagline": "Passport photo layout tool",
+
+  "nav.photoGrid": "Photo Grid",
+  "nav.passportCards": "Passport Cards",
+  "nav.settings": "Settings",
+
+  "passport.create": "Create Passport",
+  "passport.edit": "Edit Passport",
+  "passport.save": "Save Passport",
+  "passport.update": "Update Passport",
+  "passport.cancel": "Cancel",
+  "passport.fullName": "Full Name",
+  "passport.passportNumber": "Passport Number",
+  "passport.dateOfBirth": "Date of Birth",
+  "passport.nationality": "Nationality",
+  "passport.gender": "Gender",
+  "passport.placeOfBirth": "Place of Birth",
+  "passport.issueDate": "Issue Date",
+  "passport.expiryDate": "Expiry Date",
+  "passport.address": "Address",
+  "passport.photo": "Photo",
+
+  "export.downloadPng": "Download PNG",
+  "export.downloadPdf": "Download PDF",
+  "export.showQr": "Show QR",
+  "export.exportPdf": "Export PDF",
+
+  "settings.dataManagement": "Data Management",
+  "settings.exportAll": "Export All Data",
+  "settings.createBackup": "Create Backup",
+  "settings.importData": "Import Data",
+  "settings.clearAll": "Clear All Data",
+  "settings.autoBackup": "Auto-Backup",
+
+  "search.placeholder": "Search by name, passport number, or nationality...",
+  "search.expiredOnly": "Show expired only",
+  "search.noResults": "No passports match your search"
+}

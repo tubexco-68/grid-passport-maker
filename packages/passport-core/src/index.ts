@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export * from './validation.js'
+
 export const PASSPORT_SIZES = {
   'USA': {
     country: 'USA',

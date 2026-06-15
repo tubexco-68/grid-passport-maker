@@ -18,6 +18,9 @@ const FACE_LANDMARKER_MODEL =
 const WASM_BASE =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
 
+const REMBG_MODEL_URL =
+  'https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx'
+
 export interface BackgroundRemovalResult {
   mask: ImageData
   processingTime: number
@@ -73,10 +76,25 @@ export interface ComplianceChecker {
   check(imageElement: HTMLImageElement, faceResult: FaceResult): Promise<ComplianceCheck>
 }
 
+const MEDIAPIPE_LANDMARK_COUNT = 478
+
+const LEFT_EYE_INDICES = [33, 160, 158, 133, 153, 144]
+const RIGHT_EYE_INDICES = [362, 385, 387, 263, 373, 380]
+
+function eyeAspectRatio(landmarks: Point[], indices: number[]): number {
+  if (landmarks.length < Math.max(...indices) + 1) return 0
+  const p = indices.map(i => landmarks[i])
+  const d1 = Math.hypot(p[1].x - p[5].x, p[1].y - p[5].y)
+  const d2 = Math.hypot(p[2].x - p[4].x, p[2].y - p[4].y)
+  const d3 = Math.hypot(p[0].x - p[3].x, p[0].y - p[3].y)
+  return d3 === 0 ? 0 : (d1 + d2) / (2 * d3)
+}
+
 class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
   private detector: any = null
   private landmarker: any = null
   private loaded = false
+  private lastLandmarks: Point[] = []
 
   async load(): Promise<void> {
     if (this.loaded) return
@@ -143,6 +161,8 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
           }
         }
 
+        this.lastLandmarks = lmPoints
+
         return {
           box: {
             x: box.originX,
@@ -162,22 +182,60 @@ class MediaPipeFaceDetectionEngine implements FaceDetectionEngine {
   }
 
   estimateHeadPose(landmarks: Point[]): { roll: number; pitch: number; yaw: number } {
-    return { roll: 0, pitch: 0, yaw: 0 }
+    if (landmarks.length < 33) return { roll: 0, pitch: 0, yaw: 0 }
+
+    const noseTip = landmarks[1]
+    const leftEyeOuter = landmarks[33]
+    const rightEyeOuter = landmarks[263]
+
+    const eyeCenterX = (leftEyeOuter.x + rightEyeOuter.x) / 2
+    const eyeCenterY = (leftEyeOuter.y + rightEyeOuter.y) / 2
+    const faceWidth = Math.hypot(rightEyeOuter.x - leftEyeOuter.x, rightEyeOuter.y - leftEyeOuter.y)
+
+    const noseOffsetX = (noseTip.x - eyeCenterX) / (faceWidth || 1)
+    const yaw = Math.max(-30, Math.min(30, noseOffsetX * -50))
+
+    const roll = Math.atan2(rightEyeOuter.y - leftEyeOuter.y, rightEyeOuter.x - leftEyeOuter.x) * (180 / Math.PI)
+
+    const noseYOffset = (noseTip.y - eyeCenterY) / (faceWidth || 1)
+    const pitch = Math.max(-20, Math.min(20, noseYOffset * 30))
+
+    return {
+      roll: Math.round(roll * 10) / 10,
+      pitch: Math.round(pitch * 10) / 10,
+      yaw: Math.round(yaw * 10) / 10,
+    }
   }
 
   isEyeOpen(landmark0: Point, landmark1: Point): number {
-    return 0.5
+    if (this.lastLandmarks.length >= MEDIAPIPE_LANDMARK_COUNT) {
+      const leftEAR = eyeAspectRatio(this.lastLandmarks, LEFT_EYE_INDICES)
+      const rightEAR = eyeAspectRatio(this.lastLandmarks, RIGHT_EYE_INDICES)
+      const avgEAR = (leftEAR + rightEAR) / 2
+      return Math.min(1, Math.max(0, avgEAR * 3))
+    }
+    if (this.lastLandmarks.length >= Math.max(...RIGHT_EYE_INDICES) + 1) {
+      const rightEAR = eyeAspectRatio(this.lastLandmarks, RIGHT_EYE_INDICES)
+      return Math.min(1, Math.max(0, rightEAR * 3))
+    }
+    const dist = Math.hypot(landmark0.x - landmark1.x, landmark0.y - landmark1.y)
+    return Math.min(1, Math.max(0, dist * 3))
   }
 }
 
 class OnnxBackgroundRemovalEngine implements BackgroundRemovalEngine {
   private session: ort.InferenceSession | null = null
+  private modelUrl: string
+
+  constructor(modelUrl?: string) {
+    this.modelUrl = modelUrl || REMBG_MODEL_URL
+  }
 
   async load(): Promise<void> {
     try {
       this.session = new ort.InferenceSession()
-      await this.session.loadModel('/models/rembg.onnx')
-      console.log('ONNX background removal model loaded')
+      await this.session.loadModel(this.modelUrl)
+      console.log('ONNX background removal model loaded from', this.modelUrl)
     } catch (error) {
       console.error('Failed to load ONNX background removal model:', error)
       throw error
@@ -754,8 +812,8 @@ export function createFaceDetectionEngine(): FaceDetectionEngine {
   return new MediaPipeFaceDetectionEngine()
 }
 
-export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
-  return new OnnxBackgroundRemovalEngine()
+export function createBackgroundRemovalEngine(modelUrl?: string): BackgroundRemovalEngine {
+  return new OnnxBackgroundRemovalEngine(modelUrl)
 }
 
 export function createEnhancementEngine(): EnhancementEngine {

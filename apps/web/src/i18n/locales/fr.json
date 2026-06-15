@@ -1,0 +1,40 @@
+{
+  "app.title": "Grid Passport Maker AI",
+  "app.tagline": "Outil de mise en page de photos d'identité",
+
+  "nav.photoGrid": "Grille Photo",
+  "nav.passportCards": "Cartes Passeport",
+  "nav.settings": "Paramètres",
+
+  "passport.create": "Créer un Passeport",
+  "passport.edit": "Modifier le Passeport",
+  "passport.save": "Enregistrer le Passeport",
+  "passport.update": "Mettre à Jour",
+  "passport.cancel": "Annuler",
+  "passport.fullName": "Nom Complet",
+  "passport.passportNumber": "Numéro de Passeport",
+  "passport.dateOfBirth": "Date de Naissance",
+  "passport.nationality": "Nationalité",
+  "passport.gender": "Genre",
+  "passport.placeOfBirth": "Lieu de Naissance",
+  "passport.issueDate": "Date d'Émission",
+  "passport.expiryDate": "Date d'Expiration",
+  "passport.address": "Adresse",
+  "passport.photo": "Photo",
+
+  "export.downloadPng": "Télécharger PNG",
+  "export.downloadPdf": "Télécharger PDF",
+  "export.showQr": "Afficher QR",
+  "export.exportPdf": "Exporter PDF",
+
+  "settings.dataManagement": "Gestion des Données",
+  "settings.exportAll": "Exporter Toutes les Données",
+  "settings.createBackup": "Créer une Sauvegarde",
+  "settings.importData": "Importer des Données",
+  "settings.clearAll": "Effacer Toutes les Données",
+  "settings.autoBackup": "Sauvegarde Automatique",
+
+  "search.placeholder": "Rechercher par nom, numéro de passeport ou nationalité...",
+  "search.expiredOnly": "Afficher seulement les expirés",
+  "search.noResults": "Aucun passeport ne correspond à votre recherche"
+}
